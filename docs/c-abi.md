@@ -1,0 +1,126 @@
+# The C ABI
+
+`pkg/geo_cabi` exports the library to C. The Python package is one caller; anything that can
+load a shared library and pass pointers can be another. `make lib` also writes the header to
+`build/geo.h`.
+
+```sh
+blood build geo_cabi --release --emit cdylib --rt-prefix geo \
+    --emit-header build/geo.h -o libblood_geometry.so
+```
+
+## Rules
+
+1. **Every symbol starts with `geo_`.** The runtime is built with `--rt-prefix geo`, so the
+   library can be loaded beside other Blood libraries without clashing.
+2. **Success is `1`.** A Blood trap makes an export return zero, so `0` always means "the
+   library hit a bug" and can never be mistaken for success.
+3. **Expected failures are negative codes** (below). They are not bugs and leave nothing behind.
+4. **Everything is validated before anything is allocated.** A trap skips cleanup and leaks
+   that call's heap memory, so bad input must be turned away first.
+5. **Input and output buffers must not overlap.** Blood checks this on entry and traps.
+6. **`geo_abi_version()` identifies the ABI.** It is `1`. Callers should check it once after
+   loading; the Python package refuses to import on a mismatch.
+7. **The library holds no state.** There are no handles, nothing to free, no initialisation.
+   Every export may be called from any thread at any time.
+
+## Slices
+
+A Blood slice parameter becomes a pointer and a length (in elements, not bytes):
+
+| Blood | C |
+|---|---|
+| `xs: [f64]` | `const double *xs_ptr, size_t xs_len` |
+| `mut out: [u32]` | `uint32_t *out_ptr, size_t out_len` |
+
+A pointer may be null only when its length is 0.
+
+Every export ends with `mut info: [u64]`, which needs at least 8 slots. It carries counts on
+success and the position of the problem on failure.
+
+## Return codes
+
+| Code | Name | Meaning | `info` |
+|---|---|---|---|
+| 1 | `OK` | Success | per function |
+| 0 | | The library trapped: a bug. Read `geo_last_trap_msg` on the same thread. | |
+| -1 | `ERR_SHAPE` | Array lengths do not fit together | |
+| -2 | `ERR_NOT_FINITE` | A coordinate is NaN or infinite | `[0]` position in the flat array |
+| -3 | `ERR_RANGE` | A coordinate is outside the supported range | `[0]` position |
+| -4 | `ERR_INDEX` | An index refers to a point that does not exist | `[0]` position in the index array |
+| -5 | `ERR_CROSSING` | Two constraint segments cross | `[0]` segment being inserted, `[1]`, `[2]` ends of the edge in its way |
+| -6 | `ERR_OUTPUT` | An output array is too small | `[0]` the length needed |
+| -7 | `ERR_TOO_MANY` | More points than 32-bit indices can address | |
+| -8 | `ERR_BAD_BVH` | The arrays are not a hierarchy for this mesh | |
+
+For ray casts, `info[1]` is 1 when the offending number was in the directions rather than
+the origins.
+
+## Output sizes
+
+Every result has a bound known in advance, so one call is always enough:
+
+| Result | Slots needed |
+|---|---|
+| Hull of `n` points | `n` |
+| Triangles of `n` points (Delaunay or constrained) | `6n` (fewer than `2n` triangles) |
+| Hierarchy over `n` triangles, `m = max(2n - 1, 0)` nodes | `boxes` `6m`, `links` `2m`, `order` `n` |
+
+The count actually written comes back in `info[0]`.
+
+## Functions
+
+2D points are `x, y` pairs in one flat array; 3D points are `x, y, z` triples.
+
+| Export | Does |
+|---|---|
+| `geo_abi_version()` | Returns 1 |
+| `geo_orient2d(a, b, c, out, info)` | One sign per row into `out` (`int8`) |
+| `geo_incircle(a, b, c, d, out, info)` | One sign per row |
+| `geo_convex_hull(pts, out, info)` | Hull indices; `info[0]` = count |
+| `geo_delaunay2d(pts, tris, info)` | `info[0]` = triangles, `info[1]` = duplicates merged |
+| `geo_cdt2d(pts, segs, interior, tris, info)` | As above with segments; `interior` 1 keeps only enclosed triangles |
+| `geo_bvh_build(verts, faces, boxes, links, order, info)` | `info[0]` = nodes used |
+| `geo_bvh_check(verts, faces, boxes, links, order, info)` | Fully validates a hierarchy that came from elsewhere |
+| `geo_mesh_normals(verts, faces, edge_n, vert_n, info)` | Pseudonormals for signed distance; `info[0]` = closed, `info[1]` = inward |
+| `geo_bvh_ray_cast(verts, faces, boxes, links, order, origins, dirs, out, info)` | 4 doubles per ray: `t`, `w1`, `w2`, face or -1 |
+| `geo_bvh_closest(verts, faces, boxes, links, order, queries, out, info)` | 5 doubles per query: point, distance, face |
+| `geo_bvh_signed_distance(..., edge_n, vert_n, inward, queries, out, info)` | As above, distance negative inside |
+| `geo_selftest_trap(xs)` | Traps on purpose and returns 0, to test trap reporting |
+
+### The hierarchy layout
+
+A hierarchy is three flat arrays that the caller owns, so it can be saved, memory-mapped or
+sent to another process as it is:
+
+- `boxes`: 6 doubles per node: low corner, then high corner.
+- `links`: 2 `uint32` per node. `(0, child)` is an inner node whose children are nodes
+  `child` and `child + 1`. `(n, start)` with `n > 0` is a leaf holding triangles
+  `order[start .. start + n]`.
+- `order`: a permutation of the triangle indices.
+
+Node 0 is the root. Queries check only that the array lengths fit, and trap rather than read
+out of bounds if the contents are damaged; run `geo_bvh_check` once on arrays from an
+untrusted source.
+
+## Traps
+
+When an export returns 0, these give the reason. Call them on the same thread, right after
+the failed call, because the next call overwrites the record:
+
+```c
+int32_t     geo_last_trap_code(void);
+const char *geo_last_trap_msg(void);
+```
+
+The library stays usable. A trap leaks whatever that one call had allocated, which is why
+rule 4 exists. `geo_selftest_trap` traps on purpose so a caller can test this path.
+
+## Threads
+
+`geo_orient2d`, `geo_incircle` and the three BVH queries split large batches across a thread
+pool. Its size is the number of CPUs, or `BLOOD_THREADS` if set when the library is loaded.
+Results do not depend on the thread count. The other functions run on the calling thread.
+
+Any thread may call the library without registering first. Blood keeps a little memory for
+each calling thread and frees it when the thread ends; `geo_thread_leave()` frees it earlier.

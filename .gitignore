@@ -1,0 +1,26 @@
+# Blood
+.blood/
+.blood-db/
+/build/
+
+# Python
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.hypothesis/
+.venv/
+/python/dist/
+/python/build/
+/python/src/blood_geometry/_lib/
+/python/src/blood_geometry/_licenses/
+/python/README.md
+.ipynb_checkpoints/
+
+# Native artefacts
+*.o
+*.a
+*.so
+*.dylib
+*.dSYM/
+
+.DS_Store

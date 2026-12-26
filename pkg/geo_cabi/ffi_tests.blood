@@ -1,0 +1,248 @@
+/// The C ABI seen from Blood: return codes and `info` contents.
+namespace geo_cabi
+
+priv fn info() -> Vec<u64> { Vec.filled(INFO_LEN, 0) }
+
+test "the ABI version is 1" {
+    assert c_abi_version() == 1
+}
+
+test "orient2d fills one sign per row" {
+    let a: Vec<f64> = [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    let b: Vec<f64> = [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]
+    let c: Vec<f64> = [0.0, 1.0, 0.0, -1.0, 2.0, 0.0]
+    let out: Vec<i8> = Vec.filled(3, 9)
+    let i = info()
+    assert c_orient2d(a, b, c, mut out, mut i) == OK
+    assert out == [1i8, -1i8, 0i8]
+}
+
+test "incircle fills one sign per row" {
+    let a: Vec<f64> = [0.0, 0.0, 0.0, 0.0]
+    let b: Vec<f64> = [1.0, 0.0, 1.0, 0.0]
+    let c: Vec<f64> = [0.0, 1.0, 0.0, 1.0]
+    let d: Vec<f64> = [0.5, 0.5, 1.0, 1.0]
+    let out: Vec<i8> = Vec.filled(2, 9)
+    let i = info()
+    assert c_incircle(a, b, c, d, mut out, mut i) == OK
+    assert out == [1i8, 0i8]
+}
+
+test "mismatched lengths are a shape error" {
+    let a: Vec<f64> = [0.0, 0.0]
+    let b: Vec<f64> = [1.0, 0.0, 5.0]
+    let out: Vec<i8> = Vec.filled(1, 0)
+    let i = info()
+    assert c_orient2d(a, b, a, mut out, mut i) == ERR_SHAPE
+    let odd: Vec<f64> = [0.0, 0.0, 1.0]
+    let hull: Vec<u32> = Vec.filled(4, 0)
+    assert c_convex_hull(odd, mut hull, mut i) == ERR_SHAPE
+    let short: Vec<u64> = Vec.filled(2, 0)
+    assert c_convex_hull(a, mut hull, mut short) == ERR_SHAPE
+}
+
+test "bad coordinates are reported with their position" {
+    let pts: Vec<f64> = [0.0, 0.0, 1.0, std.f64.NAN, 2.0, 2.0]
+    let tris: Vec<u32> = Vec.filled(18, 0)
+    let i = info()
+    assert c_delaunay2d(pts, mut tris, mut i) == ERR_NOT_FINITE
+    assert i[0] == 3
+    pts[3] = std.f64.INFINITY
+    assert c_delaunay2d(pts, mut tris, mut i) == ERR_NOT_FINITE
+    pts[3] = 1.0
+    pts[4] = 1.0e80
+    assert c_delaunay2d(pts, mut tris, mut i) == ERR_RANGE
+    assert i[0] == 4
+    pts[4] = 1.0e-80
+    assert c_delaunay2d(pts, mut tris, mut i) == ERR_RANGE
+}
+
+test "a short output is reported with the length needed" {
+    let pts: Vec<f64> = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0]
+    let tris: Vec<u32> = Vec.filled(17, 0)
+    let i = info()
+    assert c_delaunay2d(pts, mut tris, mut i) == ERR_OUTPUT
+    assert i[0] == 18
+    let hull: Vec<u32> = Vec.filled(2, 0)
+    assert c_convex_hull(pts, mut hull, mut i) == ERR_OUTPUT
+    assert i[0] == 3
+}
+
+test "hull and Delaunay report their counts" {
+    let pts: Vec<f64> = [0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0, 0.5, 0.5, 1.0, 1.0]
+    let hull: Vec<u32> = Vec.filled(6, 99)
+    let i = info()
+    assert c_convex_hull(pts, mut hull, mut i) == OK
+    assert i[0] == 4
+    assert hull[0] == 0 && hull[1] == 1 && hull[2] == 2 && hull[3] == 3
+    let tris: Vec<u32> = Vec.filled(36, 99)
+    assert c_delaunay2d(pts, mut tris, mut i) == OK
+    assert i[0] == 4
+    assert i[1] == 1
+}
+
+test "CDT reports crossings, bad indices and the interior" {
+    let pts: Vec<f64> = [0.0, 0.0, 5.0, -1.0, 10.0, 0.0, 5.0, 1.0]
+    let tris: Vec<u32> = Vec.filled(24, 0)
+    let i = info()
+    let cross: Vec<u32> = [1, 3, 0, 2]
+    assert c_cdt2d(pts, cross, 0, mut tris, mut i) == ERR_CROSSING
+    assert i[0] == 1
+    assert (i[1] == 1 && i[2] == 3) || (i[1] == 3 && i[2] == 1)
+    let bad: Vec<u32> = [0, 4]
+    assert c_cdt2d(pts, bad, 0, mut tris, mut i) == ERR_INDEX
+    assert i[0] == 1
+    let odd: Vec<u32> = [0, 1, 2]
+    assert c_cdt2d(pts, odd, 0, mut tris, mut i) == ERR_SHAPE
+    let ring: Vec<u32> = [0, 1, 1, 2, 2, 0]
+    assert c_cdt2d(pts, ring, 2, mut tris, mut i) == ERR_SHAPE
+    assert c_cdt2d(pts, ring, 0, mut tris, mut i) == OK
+    assert i[0] == 2
+    assert c_cdt2d(pts, ring, 1, mut tris, mut i) == OK
+    assert i[0] == 1
+    assert tris[0] != tris[1] && tris[1] != tris[2] && tris[0] != 3 && tris[1] != 3 && tris[2] != 3
+}
+
+test "empty inputs succeed" {
+    let none: Vec<f64> = []
+    let no_tris: Vec<u32> = []
+    let no_signs: Vec<i8> = []
+    let i = info()
+    assert c_orient2d(none, none, none, mut no_signs, mut i) == OK
+    assert c_convex_hull(none, mut no_tris, mut i) == OK
+    assert i[0] == 0
+    assert c_delaunay2d(none, mut no_tris, mut i) == OK
+    assert i[0] == 0
+    let no_segs: Vec<u32> = []
+    assert c_cdt2d(none, no_segs, 1, mut no_tris, mut i) == OK
+}
+
+priv struct Built {
+    boxes: Vec<f64>
+    links: Vec<u32>
+    order: Vec<u32>
+}
+
+priv fn build(verts: [f64], faces: [u32]) -> Built {
+    let nf: u64 = faces.len() / 3
+    let most: u64 = geo.bvh_max_nodes(nf)
+    let boxes: Vec<f64> = Vec.filled(6 * most, 0.0)
+    let links: Vec<u32> = Vec.filled(2 * most, 0)
+    let order: Vec<u32> = Vec.filled(nf, 0)
+    // Exports can only be called from a test body, so this helper uses what the export wraps.
+    let nodes: u64 = geo.bvh_build(verts, faces, mut boxes, mut links, mut order)
+    boxes.truncate(6 * nodes)
+    links.truncate(2 * nodes)
+    Built { boxes, links, order }
+}
+
+/// A tetrahedron, counter-clockwise seen from outside.
+priv fn tetra_verts() -> Vec<f64> { [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0] }
+priv fn tetra_faces() -> Vec<u32> { [0, 2, 1, 0, 1, 3, 0, 3, 2, 1, 2, 3] }
+
+test "mesh queries work end to end" {
+    let verts: Vec<f64> = tetra_verts()
+    let faces: Vec<u32> = tetra_faces()
+    let i = info()
+    let most: u64 = geo.bvh_max_nodes(4)
+    let boxes: Vec<f64> = Vec.filled(6 * most, 0.0)
+    let links: Vec<u32> = Vec.filled(2 * most, 0)
+    let order: Vec<u32> = Vec.filled(4, 0)
+    assert c_bvh_build(verts, faces, mut boxes, mut links, mut order, mut i) == OK
+    assert i[0] == 1
+    let b: Built = build(verts, faces)
+    assert c_bvh_check(verts, faces, b.boxes, b.links, b.order, mut i) == OK
+
+    let origins: Vec<f64> = [0.1, 0.1, 5.0, 5.0, 5.0, 5.0]
+    let dirs: Vec<f64> = [0.0, 0.0, -1.0, 1.0, 0.0, 0.0]
+    let hits: Vec<f64> = Vec.filled(8, 0.0)
+    assert c_bvh_ray_cast(verts, faces, b.boxes, b.links, b.order, origins, dirs, mut hits, mut i) == OK
+    assert (hits[0] - 4.2).abs() < 1.0e-12
+    assert hits[3] == 3.0
+    assert hits[4] == std.f64.INFINITY
+    assert hits[7] == -1.0
+
+    let queries: Vec<f64> = [0.1, 0.1, 0.1, 0.25, 0.25, -2.0]
+    let near: Vec<f64> = Vec.filled(10, 0.0)
+    assert c_bvh_closest(verts, faces, b.boxes, b.links, b.order, queries, mut near, mut i) == OK
+    assert (near[3] - 0.1).abs() < 1.0e-12
+    assert near[8] == 2.0
+
+    let edge_n: Vec<f64> = Vec.filled(36, 0.0)
+    let vert_n: Vec<f64> = Vec.filled(12, 0.0)
+    assert c_mesh_normals(verts, faces, mut edge_n, mut vert_n, mut i) == OK
+    assert i[0] == 1
+    assert i[1] == 0
+    let sdf: Vec<f64> = Vec.filled(10, 0.0)
+    assert c_bvh_signed_distance(
+        verts, faces, b.boxes, b.links, b.order, edge_n, vert_n, 0, queries, mut sdf, mut i,
+    ) == OK
+    assert (sdf[3] + 0.1).abs() < 1.0e-12
+    assert sdf[8] == 2.0
+}
+
+test "mesh errors are reported" {
+    let verts: Vec<f64> = tetra_verts()
+    let faces: Vec<u32> = tetra_faces()
+    let b: Built = build(verts, faces)
+    let i = info()
+
+    let bad_faces: Vec<u32> = [0, 1, 4]
+    let boxes: Vec<f64> = Vec.filled(6, 0.0)
+    let links: Vec<u32> = Vec.filled(2, 0)
+    let order: Vec<u32> = Vec.filled(1, 0)
+    assert c_bvh_build(verts, bad_faces, mut boxes, mut links, mut order, mut i) == ERR_INDEX
+    assert i[0] == 2
+    let nan_verts: Vec<f64> = verts.clone()
+    nan_verts[5] = std.f64.NAN
+    assert c_bvh_build(nan_verts, faces, mut boxes, mut links, mut order, mut i) == ERR_NOT_FINITE
+    assert i[0] == 5
+    assert c_bvh_build(verts, faces, mut boxes, mut links, mut order, mut i) == ERR_OUTPUT
+    assert i[0] == 7
+
+    // A hierarchy for a different mesh, and one with a damaged link.
+    let one: Vec<u32> = [0, 1, 2]
+    assert c_bvh_check(verts, one, b.boxes, b.links, b.order, mut i) == ERR_BAD_BVH
+    let damaged: Vec<u32> = b.links.clone()
+    damaged[0] = 3
+    assert c_bvh_check(verts, faces, b.boxes, damaged, b.order, mut i) == ERR_BAD_BVH
+
+    let queries: Vec<f64> = [0.0, 0.0, std.f64.NAN]
+    let near: Vec<f64> = Vec.filled(5, 0.0)
+    assert c_bvh_closest(verts, faces, b.boxes, b.links, b.order, queries, mut near, mut i) == ERR_NOT_FINITE
+    assert i[0] == 2
+    assert c_bvh_closest(verts, one, b.boxes, b.links, b.order, queries, mut near, mut i) == ERR_BAD_BVH
+
+    // Numbers too large to square are refused, in the mesh and in queries.
+    let huge_verts: Vec<f64> = verts.clone()
+    huge_verts[4] = 1.0e61
+    assert c_bvh_build(huge_verts, faces, mut boxes, mut links, mut order, mut i) == ERR_RANGE
+    assert i[0] == 4
+    let far: Vec<f64> = [0.0, -1.0e200, 0.0]
+    assert c_bvh_closest(verts, faces, b.boxes, b.links, b.order, far, mut near, mut i) == ERR_RANGE
+    assert i[0] == 1
+    let edge: Vec<f64> = [geo.MAX_COORD, 0.0, 1.0e-300]
+    assert c_bvh_closest(verts, faces, b.boxes, b.links, b.order, edge, mut near, mut i) == OK
+
+    // A direction is judged by its largest component: zero is a miss, tiny or huge is refused.
+    let origins: Vec<f64> = [0.1, 0.1, 5.0, 0.1, 0.1, 5.0]
+    let hits: Vec<f64> = Vec.filled(8, 0.0)
+    let fine: Vec<f64> = [0.0, 1.0e-300, -1.0, 0.0, 0.0, 0.0]
+    assert c_bvh_ray_cast(verts, faces, b.boxes, b.links, b.order, origins, fine, mut hits, mut i) == OK
+    assert hits[3] >= 0.0 && hits[7] == -1.0
+    let faint: Vec<f64> = [0.0, 0.0, -1.0, 1.0e-90, -1.0e-80, 0.0]
+    assert c_bvh_ray_cast(verts, faces, b.boxes, b.links, b.order, origins, faint, mut hits, mut i) == ERR_RANGE
+    assert i[0] == 4 && i[1] == 1
+    let wild: Vec<f64> = [0.0, 0.0, -1.0, 1.0, std.f64.INFINITY, 0.0]
+    assert c_bvh_ray_cast(verts, faces, b.boxes, b.links, b.order, origins, wild, mut hits, mut i) == ERR_NOT_FINITE
+    assert i[0] == 4 && i[1] == 1
+    let lost: Vec<f64> = [0.1, 1.0e70, 5.0, 0.1, 0.1, 5.0]
+    assert c_bvh_ray_cast(verts, faces, b.boxes, b.links, b.order, lost, fine, mut hits, mut i) == ERR_RANGE
+    assert i[0] == 1 && i[1] == 0
+
+    // An open mesh is reported as such.
+    let edge_n: Vec<f64> = Vec.filled(9, 0.0)
+    let vert_n: Vec<f64> = Vec.filled(12, 0.0)
+    assert c_mesh_normals(verts, one, mut edge_n, mut vert_n, mut i) == OK
+    assert i[0] == 0
+}

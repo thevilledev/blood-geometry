@@ -1,0 +1,28 @@
+#!/bin/sh
+# A stand-in for clang, for building release wheels on Linux: BLOOD_CC=tools/cc-portable.
+#
+# Recent Linux linkers pack relative relocations (DT_RELR) by default, and a library linked
+# that way loads only with glibc 2.36 or newer. This turns the packing off when linking, which
+# lowers the floor to glibc 2.34. Everything else is passed to clang unchanged.
+cc=${BLOOD_REAL_CC:-clang}
+flag=-Wl,-z,nopack-relative-relocs
+
+for arg in "$@"; do
+    case "$arg" in
+        -c|-E|-S|--version|-v) exec "$cc" "$@" ;;   # not a link
+    esac
+done
+
+# Put the flag after the other options but before any `--`, after which only files may follow.
+count=$#
+placed=0
+for arg in "$@"; do
+    if [ "$arg" = "--" ] && [ "$placed" = 0 ]; then
+        set -- "$@" "$flag"
+        placed=1
+    fi
+    set -- "$@" "$arg"
+done
+shift "$count"
+[ "$placed" = 1 ] || set -- "$@" "$flag"
+exec "$cc" "$@"
