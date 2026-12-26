@@ -1,0 +1,349 @@
+/// The C ABI of blood-geometry: thin `geo_*` exports over the `geo` package.
+///
+/// Rules every export follows:
+///
+/// - It returns 1 on success. A Blood trap makes an export return 0, so 0 always means an
+///   internal fault: read `geo_last_trap_msg()` on the same thread. Expected failures return a
+///   negative `ERR_*` code.
+/// - Inputs are checked before anything is allocated.
+/// - Outputs are caller-allocated and must not overlap any other argument.
+/// - Arrays of points are interleaved coordinates: `x0, y0, x1, y1, ...`, or `x0, y0, z0, ...`
+///   for the mesh functions.
+/// - `info` has at least `INFO_LEN` slots. It carries counts on success and details on failure.
+///
+/// The library holds no state between calls, and any thread may call any export.
+namespace geo_cabi
+
+/// Bumped on any change to a signature or meaning. The Python package checks it on import.
+pub const ABI_VERSION: u32 = 1
+
+/// How many slots `info` needs.
+pub const INFO_LEN: u64 = 8
+
+pub const OK: i32 = 1
+/// An array has the wrong length for its role, or `info` is too short.
+pub const ERR_SHAPE: i32 = -1
+/// A coordinate is NaN or infinite. `info[0]` is its position in the flattened array.
+pub const ERR_NOT_FINITE: i32 = -2
+/// A coordinate is outside the range the exact predicates support. `info[0]` is its position.
+pub const ERR_RANGE: i32 = -3
+/// An index refers to a point that doesn't exist. `info[0]` is its position in the index array.
+pub const ERR_INDEX: i32 = -4
+/// Two constraint segments cross. `info[0]` is the segment being inserted and `info[1]`,
+/// `info[2]` are the end points of the constrained edge in its way.
+pub const ERR_CROSSING: i32 = -5
+/// An output array is too small. `info[0]` is the length it needs.
+pub const ERR_OUTPUT: i32 = -6
+/// There are more points than the library can index.
+pub const ERR_TOO_MANY: i32 = -7
+/// The arrays passed as a hierarchy are not one that `geo_bvh_build` made for this mesh.
+pub const ERR_BAD_BVH: i32 = -8
+
+/// `OK`, or the error for the first unusable coordinate in `xs`, whose position goes to
+/// `info[0]`.
+priv fn check_coords(xs: [f64], mut info: [u64]) -> i32 {
+    let bad: u64 = geo.first_bad_coord(xs)
+    if bad == xs.len() { return OK }
+    info[0] = bad
+    if xs[bad].is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
+}
+
+/// `OK` if `pts` is a usable array of 2D points, otherwise the error.
+priv fn check_points2(pts: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || pts.len() % 2 != 0 { return ERR_SHAPE }
+    if pts.len() / 2 > geo.MAX_POINTS { return ERR_TOO_MANY }
+    check_coords(pts, mut info)
+}
+
+@export("geo_abi_version")
+pub fn c_abi_version() -> u32 { ABI_VERSION }
+
+/// Orientation of each row of `a`, `b`, `c` (`n` points each) into `out` (`n` slots): 1
+/// counter-clockwise, -1 clockwise, 0 collinear.
+@export("geo_orient2d")
+pub fn c_orient2d(a: [f64], b: [f64], c: [f64], mut out: [i8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    if a.len() != 2 * out.len() || b.len() != a.len() || c.len() != a.len() { return ERR_SHAPE }
+    let ra: i32 = check_coords(a, mut info)
+    if ra != OK { return ra }
+    let rb: i32 = check_coords(b, mut info)
+    if rb != OK { return rb }
+    let rc: i32 = check_coords(c, mut info)
+    if rc != OK { return rc }
+    provide { std.tasks.PoolTasks } {
+        geo.orient2d_batch(a, b, c, mut out)
+    }
+    OK
+}
+
+/// Position of each row of `d` relative to the circle through the same row of `a`, `b`, `c`,
+/// into `out`: 1 inside, -1 outside, 0 on it, for counter-clockwise `a`, `b`, `c`.
+@export("geo_incircle")
+pub fn c_incircle(a: [f64], b: [f64], c: [f64], d: [f64], mut out: [i8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    if a.len() != 2 * out.len() || b.len() != a.len() || c.len() != a.len() || d.len() != a.len() {
+        return ERR_SHAPE
+    }
+    let ra: i32 = check_coords(a, mut info)
+    if ra != OK { return ra }
+    let rb: i32 = check_coords(b, mut info)
+    if rb != OK { return rb }
+    let rc: i32 = check_coords(c, mut info)
+    if rc != OK { return rc }
+    let rd: i32 = check_coords(d, mut info)
+    if rd != OK { return rd }
+    provide { std.tasks.PoolTasks } {
+        geo.incircle_batch(a, b, c, d, mut out)
+    }
+    OK
+}
+
+/// Convex hull of `pts` into `out`, counter-clockwise from the leftmost point. `out` needs one
+/// slot per point. `info[0]` receives the number of hull corners.
+@export("geo_convex_hull")
+pub fn c_convex_hull(pts: [f64], mut out: [u32], mut info: [u64]) -> i32 {
+    let r: i32 = check_points2(pts, mut info)
+    if r != OK { return r }
+    if out.len() < pts.len() / 2 {
+        info[0] = pts.len() / 2
+        return ERR_OUTPUT
+    }
+    let hull: Vec<u32> = geo.convex_hull(pts)
+    for i in 0..hull.len() { out[i] = hull[i] }
+    info[0] = hull.len()
+    OK
+}
+
+/// Delaunay triangulation of `pts` into `tris`, three counter-clockwise indices per triangle.
+/// `tris` needs six slots per point. `info[0]` receives the number of triangles and `info[1]`
+/// the number of points left out because they coincide with a lower-indexed point.
+@export("geo_delaunay2d")
+pub fn c_delaunay2d(pts: [f64], mut tris: [u32], mut info: [u64]) -> i32 {
+    let r: i32 = check_points2(pts, mut info)
+    if r != OK { return r }
+    if tris.len() < 3 * pts.len() {
+        info[0] = 3 * pts.len()
+        return ERR_OUTPUT
+    }
+    let t: geo.Triangulation = geo.delaunay(pts)
+    info[0] = t.write_triangles(mut tris)
+    info[1] = t.duplicate_count()
+    OK
+}
+
+/// Constrained Delaunay triangulation of `pts` with the segments in `segs` (two point indices
+/// each) forced in as edges. With `interior` 0 every triangle is written; with 1 only those
+/// enclosed by segments, counting a loop inside a loop as a hole. Outputs are as for
+/// `geo_delaunay2d`. Segments that cross anywhere but at a point give `ERR_CROSSING`.
+@export("geo_cdt2d")
+pub fn c_cdt2d(pts: [f64], segs: [u32], interior: u32, mut tris: [u32], mut info: [u64]) -> i32 {
+    let r: i32 = check_points2(pts, mut info)
+    if r != OK { return r }
+    if segs.len() % 2 != 0 || interior > 1 { return ERR_SHAPE }
+    let n: u64 = pts.len() / 2
+    for i in 0..segs.len() {
+        if segs[i].to_u64() >= n {
+            info[0] = i
+            return ERR_INDEX
+        }
+    }
+    if tris.len() < 3 * pts.len() {
+        info[0] = 3 * pts.len()
+        return ERR_OUTPUT
+    }
+    let t: geo.Triangulation = geo.delaunay(pts)
+    for i in 0..segs.len() / 2 {
+        let hit: geo.Crossing = try {
+            t.insert_segment(pts, segs[2 * i], segs[2 * i + 1])?
+            continue
+        } catch { geo.Crossing { u, v } => geo.Crossing { u, v } }
+        info[0] = i
+        info[1] = hit.u.to_u64()
+        info[2] = hit.v.to_u64()
+        return ERR_CROSSING
+    }
+    info[0] = if interior == 1 { t.write_interior(mut tris) } else { t.write_triangles(mut tris) }
+    info[1] = t.duplicate_count()
+    OK
+}
+
+/// Traps on purpose, so callers can test how they report an internal fault. Always returns 0.
+@export("geo_selftest_trap")
+pub fn c_selftest_trap(xs: [f64]) -> i32 {
+    let past: f64 = xs[xs.len()]
+    if past > 0.0 { OK } else { OK }
+}
+
+/// `OK` if `verts` and `faces` are a usable triangle mesh, otherwise the error.
+priv fn check_mesh(verts: [f64], faces: [u32], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || verts.len() % 3 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
+    let nv: u64 = verts.len() / 3
+    if nv > geo.MAX_POINTS || faces.len() / 3 > geo.MAX_POINTS { return ERR_TOO_MANY }
+    let r: i32 = check_reach(verts, mut info)
+    if r != OK { return r }
+    for i in 0..faces.len() {
+        if faces[i].to_u64() >= nv {
+            info[0] = i
+            return ERR_INDEX
+        }
+    }
+    OK
+}
+
+/// `OK` if every number in `xs` is finite and no larger than `geo.MAX_COORD` in magnitude, so
+/// that squared distances cannot overflow. Otherwise `ERR_NOT_FINITE` or `ERR_RANGE`, with the
+/// number's position in `info[0]`.
+priv fn check_reach(xs: [f64], mut info: [u64]) -> i32 {
+    for i in 0..xs.len() {
+        // Written so that NaN fails.
+        if !(xs[i].abs() <= geo.MAX_COORD) {
+            info[0] = i
+            return if xs[i].is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
+        }
+    }
+    OK
+}
+
+/// `OK` if every ray direction in `dirs` is finite and its largest component is zero or has a
+/// magnitude from `geo.MIN_COORD` to `geo.MAX_COORD`. Otherwise `ERR_NOT_FINITE` with the
+/// number's position in `info[0]`, or `ERR_RANGE` with the position of the largest component.
+priv fn check_dirs(dirs: [f64], mut info: [u64]) -> i32 {
+    for i in 0..dirs.len() / 3 {
+        let at: u64 = 3 * i
+        let most: f64 = 0.0
+        for k in 0..3 {
+            let m: f64 = dirs[3 * i + k].abs()
+            if !m.is_finite() {
+                info[0] = 3 * i + k
+                return ERR_NOT_FINITE
+            }
+            if m > most {
+                most = m
+                at = 3 * i + k
+            }
+        }
+        if most != 0.0 && (most < geo.MIN_COORD || most > geo.MAX_COORD) {
+            info[0] = at
+            return ERR_RANGE
+        }
+    }
+    OK
+}
+
+/// The cheap part of checking a hierarchy: that the array lengths fit the mesh. Out-of-range
+/// contents trap instead of reading out of bounds; `geo_bvh_check` checks them fully.
+priv fn bvh_shape_ok(faces: [u32], boxes: [f64], links: [u32], order: [u32]) -> bool {
+    let nf: u64 = faces.len() / 3
+    let nodes: u64 = links.len() / 2
+    links.len() % 2 == 0 && boxes.len() == 6 * nodes && order.len() == nf && nodes <= geo.bvh_max_nodes(nf)
+        && (nf == 0) == (nodes == 0)
+}
+
+/// Builds a bounding volume hierarchy over the mesh `verts` (three coordinates per vertex),
+/// `faces` (three vertex indices per triangle) into `boxes`, `links` and `order`. For `n`
+/// triangles and `m = max(2n - 1, 0)`, `boxes` needs `6m` slots, `links` `2m` and `order` `n`.
+/// `info[0]` receives the number of nodes used; pass only that many to the queries.
+@export("geo_bvh_build")
+pub fn c_bvh_build(verts: [f64], faces: [u32], mut boxes: [f64], mut links: [u32], mut order: [u32], mut info: [u64]) -> i32 {
+    let r: i32 = check_mesh(verts, faces, mut info)
+    if r != OK { return r }
+    let nf: u64 = faces.len() / 3
+    let most: u64 = geo.bvh_max_nodes(nf)
+    if boxes.len() < 6 * most || links.len() < 2 * most || order.len() < nf {
+        info[0] = most
+        return ERR_OUTPUT
+    }
+    info[0] = geo.bvh_build(verts, faces, mut boxes, mut links, mut order)
+    OK
+}
+
+/// Checks fully that `boxes`, `links` and `order` are a hierarchy over the mesh, as when they
+/// come from a file. Returns `OK` or `ERR_BAD_BVH`.
+@export("geo_bvh_check")
+pub fn c_bvh_check(verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32], mut info: [u64]) -> i32 {
+    let r: i32 = check_mesh(verts, faces, mut info)
+    if r != OK { return r }
+    if geo.bvh_valid(verts, faces, boxes, links, order) { OK } else { ERR_BAD_BVH }
+}
+
+/// Computes what signed distances need: `edge_n` (nine slots per triangle) and `vert_n` (three
+/// per vertex). `info[0]` is 1 if the mesh is closed and consistently wound, else 0; `info[1]`
+/// is 1 if its triangles are clockwise seen from outside.
+@export("geo_mesh_normals")
+pub fn c_mesh_normals(verts: [f64], faces: [u32], mut edge_n: [f64], mut vert_n: [f64], mut info: [u64]) -> i32 {
+    let r: i32 = check_mesh(verts, faces, mut info)
+    if r != OK { return r }
+    if edge_n.len() != 3 * faces.len() || vert_n.len() != verts.len() { return ERR_SHAPE }
+    let m: geo.MeshInfo = geo.mesh_normals(verts, faces, mut edge_n, mut vert_n)
+    info[0] = if m.closed { 1 } else { 0 }
+    info[1] = if m.volume6 < 0.0 { 1 } else { 0 }
+    OK
+}
+
+/// Casts one ray per row of `origins` and `dirs` (three coordinates each) at the mesh. Writes
+/// four numbers per ray to `out`: the distance in multiples of the direction (infinite on a
+/// miss), the hit's weights on the triangle's second and third vertices, and the triangle index
+/// (-1 on a miss).
+@export("geo_bvh_ray_cast")
+pub fn c_bvh_ray_cast(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], mut out: [f64], mut info: [u64],
+) -> i32 {
+    if info.len() < INFO_LEN || origins.len() % 3 != 0 || dirs.len() != origins.len() { return ERR_SHAPE }
+    if 3 * out.len() != 4 * origins.len() || verts.len() % 3 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
+    if !bvh_shape_ok(faces, boxes, links, order) { return ERR_BAD_BVH }
+    let ro: i32 = check_reach(origins, mut info)
+    if ro != OK {
+        info[1] = 0
+        return ro
+    }
+    let rd: i32 = check_dirs(dirs, mut info)
+    if rd != OK {
+        info[1] = 1
+        return rd
+    }
+    provide { std.tasks.PoolTasks } {
+        geo.bvh_ray_cast_batch(verts, faces, boxes, links, order, origins, dirs, mut out)
+    }
+    OK
+}
+
+/// Finds the nearest point of the mesh to each row of `queries`. Writes five numbers per query
+/// to `out`: the point, its distance and the triangle index (-1 if the mesh has no triangles).
+@export("geo_bvh_closest")
+pub fn c_bvh_closest(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    queries: [f64], mut out: [f64], mut info: [u64],
+) -> i32 {
+    if info.len() < INFO_LEN || queries.len() % 3 != 0 || 3 * out.len() != 5 * queries.len() { return ERR_SHAPE }
+    if verts.len() % 3 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
+    if !bvh_shape_ok(faces, boxes, links, order) { return ERR_BAD_BVH }
+    let rq: i32 = check_reach(queries, mut info)
+    if rq != OK { return rq }
+    provide { std.tasks.PoolTasks } {
+        geo.bvh_closest_batch(verts, faces, boxes, links, order, queries, mut out)
+    }
+    OK
+}
+
+/// As `geo_bvh_closest`, but the distance is negative for queries inside the mesh. Needs
+/// `edge_n` and `vert_n` from `geo_mesh_normals`, and `inward` set to the `info[1]` it reported.
+/// The caller must have seen `geo_mesh_normals` report a closed mesh.
+@export("geo_bvh_signed_distance")
+pub fn c_bvh_signed_distance(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    edge_n: [f64], vert_n: [f64], inward: u32, queries: [f64], mut out: [f64], mut info: [u64],
+) -> i32 {
+    if info.len() < INFO_LEN || queries.len() % 3 != 0 || 3 * out.len() != 5 * queries.len() { return ERR_SHAPE }
+    if verts.len() % 3 != 0 || faces.len() % 3 != 0 || inward > 1 { return ERR_SHAPE }
+    if edge_n.len() != 3 * faces.len() || vert_n.len() != verts.len() { return ERR_SHAPE }
+    if !bvh_shape_ok(faces, boxes, links, order) { return ERR_BAD_BVH }
+    let rq: i32 = check_reach(queries, mut info)
+    if rq != OK { return rq }
+    provide { std.tasks.PoolTasks } {
+        geo.bvh_signed_distance_batch(
+            verts, faces, boxes, links, order, edge_n, vert_n, inward == 1, queries, mut out,
+        )
+    }
+    OK
+}

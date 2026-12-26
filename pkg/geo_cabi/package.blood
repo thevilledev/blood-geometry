@@ -1,0 +1,8 @@
+/// `geo_cabi`: the C ABI over `geo`. Every exported symbol starts with `geo_`.
+Package {
+    name: "geo_cabi"
+    src: "."
+    caps: [.Scheduler]
+    deps: [Dep { name: "geo", caps: [] }]
+    ffi: Ffi { symbols: ["geo_*"] }
+}

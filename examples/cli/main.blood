@@ -1,0 +1,87 @@
+/// A small command-line program on top of `geo`, to show the library used from Blood.
+///
+///     geocli hull points.txt
+///     geocli delaunay < points.txt
+///
+/// The input is one point per line: two numbers separated by spaces, tabs or a comma. Blank
+/// lines and lines starting with `#` are skipped. The output is one line per hull corner
+/// (`index x y`) or per triangle (three indices).
+namespace geocli
+
+priv const USAGE: str = "usage: geocli hull|delaunay [FILE]\n  reads `x y` lines from FILE or standard input\n"
+
+/// A line of the input that is not two numbers. Lines count from 1.
+@derive(Copy, Eq, Show)
+pub struct BadLine {
+    pub line: u64
+}
+
+/// The coordinates in `text`, as `x, y` pairs in one flat list.
+pub fn parse_points(text: str) -> Vec<f64> fails { BadLine } {
+    let xy: Vec<f64> = []
+    let number: u64 = 0
+    for line in text.lines() {
+        number += 1
+        let row: str = line.replace(",", " ").replace("\t", " ").trim()
+        if row.is_empty() || row.starts_with("#") { continue }
+        let found: u64 = 0
+        for word in row.split(" ") {
+            if word.is_empty() { continue }
+            // NaN stands for "not a number" here, whether it failed to parse or says so itself.
+            let value: f64 = try { std.num.parse_f64(word)? } catch { std.Malformed { .. } => std.f64.NAN }
+            if value.is_nan() { fail BadLine { line: number } }
+            xy.push(value)
+            found += 1
+        }
+        if found != 2 { fail BadLine { line: number } }
+    }
+    xy
+}
+
+/// The answer to `command` for the points `xy`, as text; empty if the command is unknown.
+pub fn run(command: str, xy: Vec<f64>) -> str {
+    let out: str = ""
+    if command == "hull" {
+        for i in geo.convex_hull(xy) {
+            let k: u64 = 2 * i.to_u64()
+            out.push("$i ${xy[k]} ${xy[k + 1]}\n")
+        }
+    } else if command == "delaunay" {
+        let tris: Vec<u32> = geo.delaunay(xy).triangles()
+        for t in 0..tris.len() / 3 {
+            out.push("${tris[3 * t]} ${tris[3 * t + 1]} ${tris[3 * t + 2]}\n")
+        }
+    }
+    out
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args: Vec<str> = std.os.args()
+        if args.len() < 1 || args.len() > 2 || (args[0] != "hull" && args[0] != "delaunay") {
+            std.sys.Stdio.eprintln(USAGE)
+            return 2
+        }
+        let text: str = try {
+            if args.len() == 2 { std.sys.Fs.read_text(args[1])? } else { std.sys.Stdio.read_all_bytes(std.u64.MAX)?.to_str()? }
+        } catch {
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("geocli: the input is not UTF-8 text")
+                return 1
+            }
+            _ => ?
+        }
+        let xy: Vec<f64> = try { parse_points(text)? } catch {
+            BadLine { line } => {
+                std.sys.Stdio.eprintln("geocli: line $line does not hold two numbers")
+                return 1
+            }
+        }
+        if geo.first_bad_coord(xy) != xy.len() {
+            std.sys.Stdio.eprintln("geocli: coordinates must be finite, and zero or from 1e-60 to 1e60 in size")
+            return 1
+        }
+        std.sys.Stdio.write_out(run(args[0], xy))?
+        0
+    }
+}

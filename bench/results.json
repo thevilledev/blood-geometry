@@ -1,0 +1,802 @@
+{
+ "cores": 4,
+ "cpu": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+ "results": [
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 3.340700004628161e-05,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 3.30379998558783e-05,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "orient2d",
+   "library": "NumPy, not exact",
+   "size": "1k",
+   "seconds": 8.309000349981943e-06,
+   "column": "NumPy, not exact"
+  },
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.0024979029999485647,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.001320854000368854,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "orient2d",
+   "library": "NumPy, not exact",
+   "size": "100k",
+   "seconds": 0.0011012400000254274,
+   "column": "NumPy, not exact"
+  },
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.026161841999964963,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.01247721099980481,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "orient2d",
+   "library": "NumPy, not exact",
+   "size": "1M",
+   "seconds": 0.010137931999906868,
+   "column": "NumPy, not exact"
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 5.957700068393024e-05,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 3.599299998313654e-05,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "convex_hull",
+   "library": "SciPy (Qhull)",
+   "size": "1k",
+   "seconds": 0.00014180200014379807,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "convex_hull",
+   "library": "Shapely (GEOS)",
+   "size": "1k",
+   "seconds": 0.00034388600033707917,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.004282730999875639,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.004208430999824486,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "convex_hull",
+   "library": "SciPy (Qhull)",
+   "size": "100k",
+   "seconds": 0.010552675000326417,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "convex_hull",
+   "library": "Shapely (GEOS)",
+   "size": "100k",
+   "seconds": 0.04044816399982665,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.0388274030001412,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.039487911000833265,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "convex_hull",
+   "library": "SciPy (Qhull)",
+   "size": "1M",
+   "seconds": 0.10344466399965313,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "convex_hull",
+   "library": "Shapely (GEOS)",
+   "size": "1M",
+   "seconds": 0.6101484800001344,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0007564140000795305,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0004940460003126645,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "delaunay",
+   "library": "SciPy (Qhull)",
+   "size": "1k",
+   "seconds": 0.002566202000252815,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "delaunay",
+   "library": "Triangle",
+   "size": "1k",
+   "seconds": 0.0006340989998534496,
+   "column": "Triangle"
+  },
+  {
+   "case": "delaunay",
+   "library": "Shapely (GEOS)",
+   "size": "1k",
+   "seconds": 0.00218685399977403,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.06427224799972464,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.06576222800003961,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "delaunay",
+   "library": "SciPy (Qhull)",
+   "size": "100k",
+   "seconds": 0.4803936439998324,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "delaunay",
+   "library": "Triangle",
+   "size": "100k",
+   "seconds": 0.08555504500009192,
+   "column": "Triangle"
+  },
+  {
+   "case": "delaunay",
+   "library": "Shapely (GEOS)",
+   "size": "100k",
+   "seconds": 0.4155311680001432,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.8073612480002339,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.8063564009999027,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "delaunay",
+   "library": "SciPy (Qhull)",
+   "size": "1M",
+   "seconds": 7.132606568999563,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "delaunay",
+   "library": "Triangle",
+   "size": "1M",
+   "seconds": 1.134577776000242,
+   "column": "Triangle"
+  },
+  {
+   "case": "delaunay",
+   "library": "Shapely (GEOS)",
+   "size": "1M",
+   "seconds": 5.013457246999678,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0007384370001091156,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0007355560001087724,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "SciPy (Qhull)",
+   "size": "1k",
+   "seconds": 0.006012670000018261,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "Triangle",
+   "size": "1k",
+   "seconds": 0.000620267000158492,
+   "column": "Triangle"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "Shapely (GEOS)",
+   "size": "1k",
+   "seconds": 0.002504133999991609,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.10737413700007892,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.10893495200025427,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "SciPy (Qhull)",
+   "size": "100k",
+   "seconds": 1.2046511630001078,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "Triangle",
+   "size": "100k",
+   "seconds": 0.08205826800030991,
+   "column": "Triangle"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "Shapely (GEOS)",
+   "size": "100k",
+   "seconds": 1.4273314920001212,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 1.1418861779998224,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 1.1584811960001389,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "SciPy (Qhull)",
+   "size": "1M",
+   "seconds": 14.994445369000005,
+   "column": "SciPy (Qhull)"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "Triangle",
+   "size": "1M",
+   "seconds": 0.9365277700003389,
+   "column": "Triangle"
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "Shapely (GEOS)",
+   "size": "1M",
+   "seconds": 41.085917505,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0011793959997703496,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0011942090000047756,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "polygon",
+   "library": "Triangle",
+   "size": "1k",
+   "seconds": 0.0013806620004288561,
+   "column": "Triangle"
+  },
+  {
+   "case": "polygon",
+   "library": "Shapely (GEOS)",
+   "size": "1k",
+   "seconds": 0.00204805600014879,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.31671522399983587,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.31643963200031067,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "polygon",
+   "library": "Triangle",
+   "size": "100k",
+   "seconds": 0.5257983689998582,
+   "column": "Triangle"
+  },
+  {
+   "case": "polygon",
+   "library": "Shapely (GEOS)",
+   "size": "100k",
+   "seconds": 3.5320451620000313,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 4.804988066000078,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 4.778582689999894,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "polygon",
+   "library": "Triangle",
+   "size": "1M",
+   "seconds": 21.817831452000064,
+   "column": "Triangle"
+  },
+  {
+   "case": "polygon",
+   "library": "Shapely (GEOS)",
+   "size": "1M",
+   "seconds": 356.20739182800025,
+   "column": "Shapely (GEOS)"
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.00031397700013258145,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.0003281899998910376,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "bvh_build",
+   "library": "Embree (via trimesh)",
+   "size": "1k",
+   "seconds": 0.000840702000004967,
+   "column": "Embree (via trimesh)"
+  },
+  {
+   "case": "bvh_build",
+   "library": "trimesh (rtree)",
+   "size": "1k",
+   "seconds": 0.0032455390000905027,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.04574566800010871,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.04758334800044395,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "bvh_build",
+   "library": "Embree (via trimesh)",
+   "size": "100k",
+   "seconds": 0.06121510100001615,
+   "column": "Embree (via trimesh)"
+  },
+  {
+   "case": "bvh_build",
+   "library": "trimesh (rtree)",
+   "size": "100k",
+   "seconds": 0.35441489400000137,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.5400109640004302,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.5397792190001383,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "bvh_build",
+   "library": "Embree (via trimesh)",
+   "size": "1M",
+   "seconds": 0.62894009799993,
+   "column": "Embree (via trimesh)"
+  },
+  {
+   "case": "bvh_build",
+   "library": "trimesh (rtree)",
+   "size": "1M",
+   "seconds": 3.6399166760002117,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.07356633300014437,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.023217058000227553,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "ray_cast",
+   "library": "Embree (via trimesh)",
+   "size": "1k",
+   "seconds": 0.02166076100002101,
+   "column": "Embree (via trimesh)"
+  },
+  {
+   "case": "ray_cast",
+   "library": "trimesh (rtree)",
+   "size": "1k",
+   "seconds": 16.807012870000108,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.13680542000020068,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.03675107700018998,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "ray_cast",
+   "library": "Embree (via trimesh)",
+   "size": "100k",
+   "seconds": 0.035713590000341355,
+   "column": "Embree (via trimesh)"
+  },
+  {
+   "case": "ray_cast",
+   "library": "trimesh (rtree)",
+   "size": "100k",
+   "seconds": 1177.6409622999836,
+   "extrapolated": true,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.21397782499934692,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.049129857000480115,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "ray_cast",
+   "library": "Embree (via trimesh)",
+   "size": "1M",
+   "seconds": 0.057739441999729024,
+   "column": "Embree (via trimesh)"
+  },
+  {
+   "case": "ray_cast",
+   "library": "trimesh (rtree)",
+   "size": "1M",
+   "error": "killed by the system, most likely for running out of memory",
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.20688212300001396,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.05431151900029363,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "closest_point",
+   "library": "trimesh (rtree)",
+   "size": "1k",
+   "seconds": 3.0297132010000496,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 1.1729245229998924,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.2929300900000271,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "closest_point",
+   "library": "trimesh (rtree)",
+   "size": "100k",
+   "seconds": 83.39350979999836,
+   "extrapolated": true,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 3.6941228959999535,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.8367456370001491,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "closest_point",
+   "library": "trimesh (rtree)",
+   "size": "1M",
+   "seconds": 868.9877539000008,
+   "extrapolated": true,
+   "column": "trimesh (rtree)"
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.2067460690000189,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "1k",
+   "seconds": 0.05264325899997857,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "signed_distance",
+   "library": "trimesh (rtree + Embree)",
+   "size": "1k",
+   "seconds": 3.0781212930000947,
+   "column": "trimesh (rtree + Embree)"
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 1.1917301349999434,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "100k",
+   "seconds": 0.3132018999999673,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "signed_distance",
+   "library": "trimesh (rtree + Embree)",
+   "size": "100k",
+   "seconds": 84.28614869999365,
+   "extrapolated": true,
+   "column": "trimesh (rtree + Embree)"
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 3.7824204080002346,
+   "column": "blood-geometry, 1 thread"
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.8636541770001713,
+   "column": "blood-geometry, 4 threads"
+  },
+  {
+   "case": "signed_distance",
+   "library": "trimesh (rtree + Embree)",
+   "size": "1M",
+   "seconds": 914.2226781999852,
+   "extrapolated": true,
+   "column": "trimesh (rtree + Embree)"
+  }
+ ],
+ "generic": [
+  {
+   "case": "orient2d",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.025876943000184838
+  },
+  {
+   "case": "convex_hull",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.03787751199979539
+  },
+  {
+   "case": "delaunay",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.8261005220001607
+  },
+  {
+   "case": "delaunay_grid",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 1.1863578740003504
+  },
+  {
+   "case": "polygon",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 4.776999151999917
+  },
+  {
+   "case": "bvh_build",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.5529391090003628
+  },
+  {
+   "case": "ray_cast",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 0.21170484499998565
+  },
+  {
+   "case": "closest_point",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 3.8613153470005273
+  },
+  {
+   "case": "signed_distance",
+   "library": "blood-geometry",
+   "size": "1M",
+   "seconds": 3.8848298590000923
+  }
+ ]
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "geocli",
+    src: ".",
+    caps: [.Stdio, .Fs, .Env],
+    deps: [Dep { name: "geo", caps: [] }],
+}

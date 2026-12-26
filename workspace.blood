@@ -1,0 +1,6 @@
+/// blood-geometry: robust computational geometry in Blood.
+/// `geo` is pure Blood with no host access; `geo_cabi` is the only member that may use FFI.
+Workspace {
+    members: ["pkg/*", "examples/cli"]
+    toolchain: "0.0.23"
+}
