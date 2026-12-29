@@ -12,6 +12,41 @@ original output bit for bit in this workload.
 [Benchmark code](../bench/compare.py) · [Raw samples and errors](../bench/compare.json) ·
 [Reproduce](#reproduce) · [Triangulation and mesh benchmarks](benchmarks.md)
 
+## Shared spatial inputs
+
+A single matrix can now transform a million points without packing a
+copy next to each point. For 3D that saves 96 MB of repeated matrix
+values. [Points and vectors](transforms.md#one-matrix-for-many-points-or-vectors)
+use the same input layouts as before.
+
+Each entry shows median milliseconds for [Geometry 93bc2ea](https://github.com/thevilledev/blood-geometry/commit/93bc2ea9c6af1d5dc29a9f3b4fa2404ee3dd4fa3)
+and the optimized code at the same worker count, followed by their ratio.
+
+| One million rows | 1 worker, before → after | Speedup | 8 workers, before → after | Speedup |
+|---|---:|---:|---:|---:|
+| [2D points](../bench/affine.json) | 23.903 → 2.021 | 11.83× | 24.051 → 1.238 | 19.43× |
+| 2D vectors | 23.515 → 2.114 | 11.13× | 23.791 → 1.231 | 19.32× |
+| 3D points | 35.096 → 3.405 | 10.31× | 34.390 → 1.909 | 18.02× |
+| 3D vectors | 33.982 → 3.362 | 10.11× | 34.923 → 1.892 | 18.46× |
+
+The [runner](../bench/spatial_batches.py) uses the seeded float64 inputs
+from the framework comparison on the same M1 Pro and software versions
+[listed below](#reproduce). Vectors reuse the point coordinates. Each
+build and worker count runs in a fresh process with one warm-up and seven
+timed calls. Output allocation is included. After each call the runner
+checks shape, dtype and every output byte against the first baseline
+result outside the timer. All matched. These measurements cover shared
+operands. Per-row operands still use the general broadcast path.
+
+Build both release libraries before running the comparisons.
+
+```sh
+git worktree add --detach ../geometry-spatial-base 93bc2ea
+make -C ../geometry-spatial-base deps lib
+make deps lib
+python bench/spatial_batches.py affine --baseline ../geometry-spatial-base --json build/affine.json
+```
+
 ## Two-body propagation before and after
 
 These are paired release builds using the same machine and initial state
@@ -144,13 +179,11 @@ These are isolated experiments. The package and release wheels are unchanged.
    Python objects and assumes fixed ring sizes. A general API would need to
    validate explicit vertex and ring offsets, including holes. Neither time
    includes building or querying the index.
-3. **Pass shared operands separately.** The [batch wrapper](../python/src/blood_geometry/_batch.py)
-   repeats a 12-double matrix next to every 3D point. The packed input takes
-   120 MB, including 96 MB of repeated matrix values. Prepacking still
-   leaves 24.78 ms of work in the binding and [native path](../pkg/geo_cabi/numeric.blood).
-   A shared-matrix export should validate the matrix once, consume contiguous
-   points directly, and preserve the existing failure semantics. Measure it
-   separately before projecting a speedup.
+3. **Pass shared operands separately.** The original packed trial used
+   120 MB of input for one million 3D points. Even prepacking the input
+   left 24.78 ms of work. The [shared path](#shared-spatial-inputs)
+   now reads coordinates directly. Running the packing trial on current
+   code compares this path with the prepacked C export.
 
 ## Reproduce
 

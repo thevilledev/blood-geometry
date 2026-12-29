@@ -9,3 +9,25 @@ test "bad second quaternion leaves output untouched" {
     assert c_quaternion_matrix([1.0,0.0,0.0,0.0],mut out[0..8],mut info) == ERR_OUTPUT
     assert info[0] == 9
 }
+
+test "shared affine exports preserve logical positions and output on failure" {
+    let a: Vec<f64> = [2.0,0.0,1.0,0.0,1.0,3.0]
+    let p: Vec<f64> = [1.0,2.0,1e308,1.0,0.0,std.f64.NAN]
+    let out: Vec<f64> = Vec.filled(7,9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_transform_points_shared(a,p,mut out[0..5],mut info) == ERR_OUTPUT
+    assert info[0] == 6
+    assert c_transform_points_shared(a,p,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 23
+    p[5] = 2.0
+    assert c_transform_points_shared(a,p,mut out,mut info) == ERR_RANGE
+    assert info[0] == 1
+    for v in out { assert v == 9.0 }
+    p[2] = 3.0
+    assert c_transform_vectors_shared(a,p,mut out,mut info) == OK
+    assert out[0] == 2.0 && out[1] == 2.0 && out[6] == 9.0 && info[0] == 3
+    assert c_transform_points_shared(a,p[0..3],mut out,mut info) == ERR_SHAPE
+    assert c_transform_points_shared(a[0..5],p,mut out,mut info) == ERR_SHAPE
+    assert c_transform_points_shared(a,p,mut out,mut info[0..7]) == ERR_SHAPE
+    assert c_transform_points_shared(a,[],mut out,mut info) == OK && info[0] == 0
+}

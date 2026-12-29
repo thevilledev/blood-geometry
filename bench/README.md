@@ -6,6 +6,10 @@ times the same inputs. An optional PyO3 adapter calls the same C export
 as ctypes. The report includes [reproduction steps](../docs/bench.md#reproduce)
 and [raw samples](compare.json).
 
+Use [spatial_batches.py](spatial_batches.py) for the [paired release
+measurements](../docs/bench.md#shared-spatial-inputs). It compares every
+output byte with a separate baseline build after each timed call.
+
 ## Triangulation and meshes
 
 `run.py` times blood-geometry against SciPy (Qhull), Triangle, Shapely (GEOS), trimesh and

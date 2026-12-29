@@ -79,3 +79,55 @@ pub fn c_slerp(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
         incantation.transform.slerp(r[0..4], r[4..8], r[8], mut y)
     }
 }
+
+/// Shared matrix, interleaved points. The matrix length determines dimension.
+@export("geo_transform_points_shared")
+pub fn c_transform_points_shared(matrix: [f64], src: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        transform_shared(matrix,src,false,mut out,mut info)
+    }
+}
+
+/// Same layout as geo_transform_points_shared, ignoring translation.
+@export("geo_transform_vectors_shared")
+pub fn c_transform_vectors_shared(matrix: [f64], src: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        transform_shared(matrix,src,true,mut out,mut info)
+    }
+}
+
+priv fn transform_shared(matrix: [f64], src: [f64], vector: bool,
+        mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
+    if info.len() < INFO_LEN || (matrix.len() != 6 && matrix.len() != 12) { return ERR_SHAPE }
+    let d: u64 = if matrix.len() == 6 { 2 } else { 3 }
+    if src.len()%d != 0 { return ERR_SHAPE }
+    info[0] = src.len()
+    if out.len() < src.len() { return ERR_OUTPUT }
+    if src.len() == 0 { return OK }
+    for i: u64 in 0..matrix.len() {
+        if !matrix[i].is_finite() { info[0] = i; return ERR_NOT_FINITE }
+    }
+    let step = 4096*d
+    let staged: Vec<f64> = Vec.filled(src.len(),0.0)
+    let failed = std.sync.Atomic.new(false)
+    std.tasks.par_for_chunks_mut(mut staged[0..src.len()], step) { index, mut chunk =>
+        let start = index*step
+        if !incantation.transform.apply_batch(matrix,src[start..start+chunk.len()],vector,mut chunk) {
+            failed.store(true,.Relaxed)
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        for i: u64 in 0..src.len() {
+            if !src[i].is_finite() {
+                info[0] = i + (i/d+1)*matrix.len()
+                return ERR_NOT_FINITE
+            }
+        }
+        for i: u64 in 0..staged.len() {
+            if !staged[i].is_finite() { info[0] = i/d; return ERR_RANGE }
+        }
+    }
+    for i: u64 in 0..staged.len() { out[i] = staged[i] }
+    info[0] = src.len()/d
+    OK
+}
