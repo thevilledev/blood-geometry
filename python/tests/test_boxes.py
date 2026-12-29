@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 import blood_geometry as bg
-from blood_geometry import _boxes, _native
+from blood_geometry import _native
 
 
 ITEMS = np.array([[1, 0, 3, 2], [0, 0, 1, 1], [1, 0, 3, 2], [3, 2, 3, 2]], dtype=float)
@@ -143,4 +143,4 @@ def test_sizes_and_offsets_do_not_wrap():
     assert code == _native.OK and int(info[0]) > 4 * 2**32
     for counts in ([2**64 - 1, 1], [np.iinfo(np.intp).max // 8 + 1]):
         with pytest.raises(OverflowError):
-            _boxes._offsets(np.array(counts, dtype=np.uint64))
+            _native.match_offsets(np.array(counts, dtype=np.uint64))
