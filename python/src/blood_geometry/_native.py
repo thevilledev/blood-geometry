@@ -27,6 +27,8 @@ ERR_CROSSING = -5
 ERR_OUTPUT = -6
 ERR_TOO_MANY = -7
 ERR_BAD_BVH = -8
+ERR_BAD_BOX = -9
+ERR_BOUNDS = -10
 
 #: The exact predicates accept zero and magnitudes in this closed range.
 MIN_COORD = 1e-60
@@ -98,6 +100,7 @@ def _slice_args(array: np.ndarray) -> tuple[ctypes.c_void_p, ctypes.c_size_t]:
 def call(name: str, *args) -> tuple[int, np.ndarray]:
     """Calls export `name`, passing NumPy arrays as slices and ints as `uint32`.
 
+    Pass an explicit `np.uint64` for a 64-bit unsigned scalar.
     Appends the `info` array. Returns the return code and `info`. Raises `BloodTrapError` if the
     call trapped; other codes are the caller's to interpret.
     """
@@ -107,7 +110,7 @@ def call(name: str, *args) -> tuple[int, np.ndarray]:
         if isinstance(arg, np.ndarray):
             raw.extend(_slice_args(arg))
         else:
-            raw.append(ctypes.c_uint32(arg))
+            raw.append(ctypes.c_uint64(arg) if isinstance(arg, np.uint64) else ctypes.c_uint32(arg))
     fn = getattr(lib, name)
     fn.restype = ctypes.c_int32
     code = fn(*raw)
