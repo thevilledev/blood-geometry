@@ -39,7 +39,7 @@ order. See [the batch conventions](transforms.md#batch-conventions).
 With a single origin, plane point and normal of shape `(3,)`,
 `ray_plane` accepts directions of shape `(..., 3)` and returns one
 float64 parameter per direction. A parallel ray or a hit behind the
-origin yields NaN. Batched origins or planes use the packed path.
+origin yields NaN. Older libraries use the packed path.
 
 The C export `geo_ray_plane_shared(origin, dirs, point, normal, out, info)`
 takes pointer and element-count pairs. Supply three doubles each for
@@ -47,3 +47,14 @@ the origin, point and normal, interleaved triples for directions and one
 double per ray for output. The [batch conventions](transforms.md#batch-conventions)
 apply. Nonfinite positions refer to the equivalent packed rows. A zero
 normal fails at row zero for a nonempty batch. Errors leave output intact.
+
+## Per-row and crossed rays and planes
+
+Each input to `ray_plane` may vary independently along the leading
+axes. To intersect every ray with every plane, supply origins and
+directions of shape `(m, 1, 3)` and points and normals of shape
+`(1, n, 3)`. The result has shape `(m, n)`.
+
+The C export `geo_ray_plane_broadcast` accepts origins, directions, points,
+normals, shapes, out and info in that order. Supply one double per result
+and follow the [broadcast conventions](c-abi.md#broadcast-batches).

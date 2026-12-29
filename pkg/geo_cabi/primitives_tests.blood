@@ -20,3 +20,28 @@ test "shared ray-plane validates in packed order and stages all results" {
     assert c_ray_plane_shared(o,dirs,p,p,mut out,mut info[0..7]) == ERR_SHAPE
     assert c_ray_plane_shared(o,[],p,o,mut out,mut info) == OK && info[0] == 0
 }
+
+test "broadcast ray-plane validates row order across repeated planes" {
+    let o: Vec<f64> = [0.0,0.0,0.0]
+    let d: Vec<f64> = [0.0,1.0,0.0, 0.0,-2.0,0.0]
+    let pt: Vec<f64> = [0.0,1.0,0.0]
+    let normal: Vec<f64> = [0.0,1.0,0.0, 0.0,0.0,0.0, 1.0,0.0,0.0]
+    let s: Vec<u64> = [1,1, 2,1, 1,1, 1,3]
+    let out: Vec<f64> = Vec.filled(7,9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_ray_plane_broadcast(o,d,pt,normal,s,mut out[0..5],mut info) == ERR_OUTPUT
+    assert info[0] == 6
+    d[4] = std.f64.NAN
+    assert c_ray_plane_broadcast(o,d,pt,normal,s,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 40
+    d[4] = -2.0
+    assert c_ray_plane_broadcast(o,d,pt,normal,s,mut out,mut info) == ERR_RANGE
+    assert info[0] == 1
+    for v in out { assert v == 9.0 }
+    normal[4] = 1.0
+    assert c_ray_plane_broadcast(o,d,pt,normal,s,mut out,mut info) == OK
+    assert info[0] == 6 && out[0] == 1.0 && out[2].is_nan() && out[3].is_nan() && out[6] == 9.0
+    assert c_ray_plane_broadcast(o,d,pt,normal,s[0..7],mut out,mut info) == ERR_SHAPE
+    assert c_ray_plane_broadcast(o,d,pt,normal,s,mut out,mut info[0..7]) == ERR_SHAPE
+    assert c_ray_plane_broadcast(o,[],pt,pt,[1,0,1,1],mut out,mut info) == OK && info[0] == 0
+}

@@ -67,9 +67,17 @@ def row_affine(bg, n):
                 yield f"{op}_{layout}", getattr(bg, op), (matrices, points)
 
 
+def row_plane(bg, n):
+    rng = np.random.default_rng(42)
+    for layout, a, b in layouts(n):
+        rays = tuple(rng.normal(size=shape + (3,)) for shape in (a, a, b, b))
+        yield f"ray_plane_{layout}", bg.ray_plane, rays
+
+
 CASES = {"affine": affine, "ray-plane": ray_plane, "visibility": visibility,
          "broadcast": singleton,
-         "row-affine": row_affine}
+         "row-affine": row_affine,
+         "row-plane": row_plane}
 
 
 def worker(case, size, repeat, folder):
