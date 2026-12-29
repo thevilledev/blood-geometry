@@ -68,3 +68,29 @@ def test_matrix_grid_error_order():
     m[3, 0, 2, 3] = 0
     with pytest.raises(ValueError, match="at row 4112$"):
         bg.transform_points3d(m, x)
+
+
+@pytest.mark.parametrize("mask", range(16))
+def test_plane_rows_against_packed(mask):
+    rng = np.random.default_rng(42)
+    args = [rng.normal(size=((31, 1, 3) if mask & (1 << i) else (1, 151, 3)))
+            for i in range(4)]
+    args[1][0, 0] = 0
+    args[2][0, 0] = args[0][0, 0]
+    args[3] = args[3].astype(">f8")[..., ::-1]
+    expected = _batch.evaluate("geo_ray_plane", (), *((a, (3,)) for a in args))
+    actual = bg.ray_plane(*args)
+    assert actual.shape == expected.shape and actual.dtype == np.float64
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+
+
+def test_per_plane_first_error():
+    rays = np.ones((3, 1, 3))
+    normals = np.ones((1, 4099, 3))
+    normals[0, 4097] = 0
+    rays[2, 0, 0] = np.inf
+    with pytest.raises(ValueError, match=f"flat index {2*4099*12}$"):
+        bg.ray_plane(rays, [1, 0, 0], [1, 1, 1], normals)
+    rays[2, 0, 0] = 1
+    with pytest.raises(ValueError, match="at row 4097$"):
+        bg.ray_plane(rays, [1, 0, 0], [1, 1, 1], normals)

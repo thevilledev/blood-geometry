@@ -38,6 +38,8 @@ The packed baseline runs serially at either setting.
 | 2D vectors, grid | 23.693 → 1.975 | 12.00× | 23.631 → 1.226 | 19.27× |
 | 3D points, grid | 34.410 → 3.372 | 10.21× | 34.346 → 1.801 | 19.07× |
 | 3D vectors, grid | 33.955 → 3.364 | 10.09× | 33.947 → 1.796 | 18.90× |
+| [Ray-plane, rows](../bench/row_plane.json) | 38.920 → 5.039 | 7.72× | 38.883 → 1.558 | 24.95× |
+| Ray-plane, grid | 39.062 → 4.974 | 7.85× | 38.897 → 1.318 | 29.50× |
 
 The first three cases use a 3D matrix with a leading singleton axis,
 rays with a repeated origin and singleton plane point, and a repeated
@@ -48,6 +50,8 @@ views. Geometry can read each constant item once per chunk.
 **Grids** combine batches of shape `(1000, 1)` and `(1, 1000)` to
 produce one million results without constructing expanded operands.
 Affine grids vary matrices down rows and points or vectors across columns.
+Ray grids pair 1,000 rays with 1,000 planes. In the row case all four
+fields vary independently.
 
 The [runner](../bench/spatial_batches.py) uses the [same machine and
 software](#reproduce) as the shared-input study. It starts fresh processes
@@ -64,6 +68,7 @@ make -C ../geometry-broadcast-base deps lib
 make deps lib
 python bench/spatial_batches.py broadcast --baseline ../geometry-broadcast-base --json build/broadcast.json
 python bench/spatial_batches.py row-affine --baseline ../geometry-broadcast-base --json build/row_affine.json
+python bench/spatial_batches.py row-plane --baseline ../geometry-broadcast-base --json build/row_plane.json
 ```
 
 ## Shared spatial inputs

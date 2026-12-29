@@ -19,7 +19,8 @@ def ray_ellipsoid(origin: ArrayLike, direction: ArrayLike, center: ArrayLike, ax
 def ray_plane(origin: ArrayLike, direction: ArrayLike, point: ArrayLike, normal: ArrayLike) -> NDArray[np.float64]:
     """Intersect forward rays with a plane. Misses return NaN."""
     return evaluate("geo_ray_plane", (), (origin, (3,)), (direction, (3,)),
-                    (point, (3,)), (normal, (3,)), shared="geo_ray_plane_shared")
+                    (point, (3,)), (normal, (3,)), shared="geo_ray_plane_shared",
+                    broadcast="geo_ray_plane_broadcast")
 
 
 def ray_box(origin: ArrayLike, direction: ArrayLike, lower: ArrayLike, upper: ArrayLike) -> NDArray[np.float64]:

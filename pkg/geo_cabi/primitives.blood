@@ -184,3 +184,53 @@ pub fn c_ray_plane_shared(origin: [f64], dirs: [f64], point: [f64], normal: [f64
     for i: u64 in 0..count { out[i] = staged[i] }
     OK
 }
+
+/// Supply the four batch shapes in operand order, padded to the same rank.
+@export("geo_ray_plane_broadcast")
+pub fn c_ray_plane_broadcast(origins: [f64], dirs: [f64], points: [f64], normals: [f64],
+        shapes: [u64], mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || origins.len()%3 != 0 || dirs.len()%3 != 0 ||
+            points.len()%3 != 0 || normals.len()%3 != 0 { return ERR_SHAPE }
+    let .Some(p) = incantation.broadcast.plan(shapes,
+        [origins.len()/3,dirs.len()/3,points.len()/3,normals.len()/3]) else { return ERR_SHAPE }
+    if p.count > std.u64.MAX/12 { return ERR_TOO_MANY }
+    info[0] = p.count
+    if out.len() < p.count { return ERR_OUTPUT }
+    if p.count == 0 { return OK }
+    let staged: Vec<f64> = Vec.filled(p.count,0.0)
+    let failed = std.sync.Atomic.new(false)
+    let step: u64 = 4096
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut staged[0..p.count],step) { index, mut chunk =>
+            let i: u64 = 0
+            while i < chunk.len() {
+                let row = index*step+i
+                let n = p.span(row,chunk.len()-i)
+                let (a,b) = p.range(0,row,n)
+                let (c,d) = p.range(1,row,n)
+                let (e,f) = p.range(2,row,n)
+                let (g,h) = p.range(3,row,n)
+                if !incantation.geometry3d.ray_plane_rows(origins[3*a..3*b],dirs[3*c..3*d],
+                        points[3*e..3*f],normals[3*g..3*h],mut chunk[i..i+n]) {
+                    failed.store(true,.Relaxed)
+                    break
+                }
+                i += n
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        let ray = std.num.min(bad_field(p,0,origins,3,12,0),bad_field(p,1,dirs,3,12,3))
+        let plane = std.num.min(bad_field(p,2,points,3,12,6),bad_field(p,3,normals,3,12,9))
+        let bad = std.num.min(ray,plane)
+        if bad != std.u64.MAX { info[0] = bad; return ERR_NOT_FINITE }
+        for row: u64 in 0..p.count {
+            if triple(normals[3*p.offset(3,row)..]).norm() == 0.0 {
+                info[0] = row
+                return ERR_RANGE
+            }
+        }
+    }
+    for i: u64 in 0..p.count { out[i] = staged[i] }
+    OK
+}
