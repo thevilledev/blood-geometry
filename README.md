@@ -70,6 +70,13 @@ covered = labels != bg.OUTSIDE  # include the boundary
 Counter-clockwise rings have positive signed area. Reversing the vertices
 changes the sign and leaves the labels unchanged.
 
+## Sample a triangle mesh
+
+Build `bg.TriMesh2D(vertices, triangles)` and call `mesh.locate(queries)`
+to get face IDs, barycentric weights and a validity mask. Use the same
+weights to [interpolate elevations, colors or UVs](docs/sampling.md).
+The interpolation method also works on 3D BVH ray hits.
+
 ## Cast rays at a mesh
 
 Build a bounding volume hierarchy (`BVH`) once and reuse it for batches of queries.

@@ -29,7 +29,6 @@ ERR_TOO_MANY = -7
 ERR_BAD_BVH = -8
 ERR_BAD_BOX = -9
 ERR_BOUNDS = -10
-ERR_BAD_MESH = -13
 
 #: The exact predicates accept zero and magnitudes in this closed range.
 MIN_COORD = 1e-60

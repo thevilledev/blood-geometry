@@ -9,6 +9,8 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _native
 
+_ERR_BAD_MESH = -13
+
 
 class _Interpolation:
     face: NDArray[np.int64]
@@ -77,7 +79,7 @@ class TriMesh2D:
         neighbors = np.empty(tris.shape, dtype=np.int64)
         code, info = _native.call("geo_trimesh_build", verts, tris, neighbors, boxes, links)
         _native.raise_for_coords(code, info, [("vertices", verts)])
-        if code == _native.ERR_BAD_MESH:
+        if code == _ERR_BAD_MESH:
             if int(info[0]) < len(tris):
                 raise ValueError(f"triangles[{int(info[0])}] has zero area")
             raise ValueError("more than two triangles share an edge")

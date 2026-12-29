@@ -59,3 +59,19 @@ the same triangle rows and vertex order that produced the weights.
 
 Run the [terrain and ray example](../examples/triangle_sampling.py) with
 `python examples/triangle_sampling.py` after installing the wheel.
+
+## C interface
+
+Use the [standard slice ABI](c-abi.md). Vertices are flat double x, y pairs
+and triangles are uint32 triples. Keep the vertex order and face rows fixed.
+
+- `geo_trimesh_build(vertices, triangles, neighbors, boxes, links, info)`
+  produces three int64 neighbors per face, with −1 for boundary edges. Obtain
+  the required double box and uint64 link capacities with `geo_box_size` on
+  the face count. Success and `ERR_OUTPUT` report the three required scalar
+  lengths in `info[0..3]`. `ERR_BAD_MESH` (−13) identifies a degenerate face
+  by row in `info[0]`, or reports the number of faces for non-manifold edges.
+- `geo_trimesh_locate(vertices, triangles, boxes, links, queries, out, info)`
+  uses those unchanged buffers. Reserve four doubles per x, y query. A hit
+  returns the face ID followed by three barycentric weights. A miss returns
+  (−1, 0, 0, 0). `info[0]` gives the required output length in doubles.
