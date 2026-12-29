@@ -146,3 +146,41 @@ priv fn segment_contact(r: [f64], mut y: [f64]) -> bool {
     }
     true
 }
+
+/// Shared ray origin and plane, interleaved directions.
+@export("geo_ray_plane_shared")
+pub fn c_ray_plane_shared(origin: [f64], dirs: [f64], point: [f64], normal: [f64],
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || origin.len() != 3 || dirs.len()%3 != 0 ||
+        point.len() != 3 || normal.len() != 3 { return ERR_SHAPE }
+    let count = dirs.len()/3
+    info[0] = count
+    if out.len() < count { return ERR_OUTPUT }
+    if count == 0 { return OK }
+    let staged: Vec<f64> = Vec.filled(count,0.0)
+    let failed = std.sync.Atomic.new(false)
+    let step: u64 = 4096
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut staged[0..count],step) { index, mut chunk =>
+            let base = 3*index*step
+            if !incantation.geometry3d.ray_plane_batch(triple(origin),
+                    dirs[base..base+3*chunk.len()],triple(point),triple(normal),mut chunk) {
+                failed.store(true,.Relaxed)
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        // Preserve the packed order of validation, even for an invalid normal.
+        for j: u64 in 0..count {
+            for i: u64 in 0..12 {
+                let x = if i < 3 { origin[i] } else if i < 6 { dirs[3*j+i-3] }
+                    else if i < 9 { point[i-6] } else { normal[i-9] }
+                if !x.is_finite() { info[0] = 12*j+i; return ERR_NOT_FINITE }
+            }
+        }
+        info[0] = 0
+        return ERR_RANGE
+    }
+    for i: u64 in 0..count { out[i] = staged[i] }
+    OK
+}

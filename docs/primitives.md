@@ -33,3 +33,17 @@ order. See [the batch conventions](transforms.md#batch-conventions).
 | `segment_distance3d` | point 3, a 3, b 3 | scalar | `geo_segment_distance3d` |
 | `box_distance3d` | point 3, lower 3, upper 3 | scalar | `geo_box_distance3d` |
 | `segment_intersection` | first 2x2, second 2x2 | 2x2 | `geo_segment_intersection` |
+
+## Many rays from one origin against one plane
+
+With a single origin, plane point and normal of shape `(3,)`,
+`ray_plane` accepts directions of shape `(..., 3)` and returns one
+float64 parameter per direction. A parallel ray or a hit behind the
+origin yields NaN. Batched origins or planes use the packed path.
+
+The C export `geo_ray_plane_shared(origin, dirs, point, normal, out, info)`
+takes pointer and element-count pairs. Supply three doubles each for
+the origin, point and normal, interleaved triples for directions and one
+double per ray for output. The [batch conventions](transforms.md#batch-conventions)
+apply. Nonfinite positions refer to the equivalent packed rows. A zero
+normal fails at row zero for a nonempty batch. Errors leave output intact.

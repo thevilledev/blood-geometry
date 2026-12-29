@@ -1,0 +1,22 @@
+namespace geo_cabi
+
+test "shared ray-plane validates in packed order and stages all results" {
+    let o: Vec<f64> = [0.0,0.0,0.0]
+    let p: Vec<f64> = [0.0,1.0,0.0]
+    let dirs: Vec<f64> = [0.0,2.0,0.0, 0.0,std.f64.NAN,0.0, 1.0,0.0,0.0]
+    let out: Vec<f64> = Vec.filled(4,9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_ray_plane_shared(o,dirs,p,o,mut out[0..2],mut info) == ERR_OUTPUT
+    assert info[0] == 3
+    assert c_ray_plane_shared(o,dirs,p,o,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 16
+    dirs[4] = -1.0
+    assert c_ray_plane_shared(o,dirs,p,o,mut out,mut info) == ERR_RANGE
+    assert info[0] == 0
+    for v in out { assert v == 9.0 }
+    assert c_ray_plane_shared(o,dirs,p,p,mut out,mut info) == OK
+    assert info[0] == 3 && out[0] == 0.5 && out[1].is_nan() && out[2].is_nan() && out[3] == 9.0
+    assert c_ray_plane_shared(o,dirs[0..2],p,p,mut out,mut info) == ERR_SHAPE
+    assert c_ray_plane_shared(o,dirs,p,p,mut out,mut info[0..7]) == ERR_SHAPE
+    assert c_ray_plane_shared(o,[],p,o,mut out,mut info) == OK && info[0] == 0
+}
