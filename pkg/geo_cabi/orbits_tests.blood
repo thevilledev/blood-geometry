@@ -133,3 +133,20 @@ test "the dense dispatch hint is optional and never replaces row validation" {
     assert c_propagate_two_body_dense_scratch(rv,times,1.0,mut out,mut info) == ERR_NOT_FINITE
     assert info[0] == 70*8+6
 }
+
+test "dense scratch reports nonfinite fields before earlier solver failures" {
+    let state: Vec<f64> = [1.0,0.0,0.0,0.0,1.0,0.0]
+    let times: Vec<f64> = Vec.filled(4097,0.0)
+    let out: Vec<f64> = Vec.filled(6*times.len(),0.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    times[2] = 1e308
+    times[4096] = std.f64.INFINITY
+    assert c_propagate_two_body_dense_scratch(state,times,4.0,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 8*4096+6
+    times[4096] = 0.0
+    assert c_propagate_two_body_dense_scratch(state,times,4.0,mut out,mut info) == ERR_RANGE
+    assert info[0] == 2
+    times[0] = std.f64.NAN
+    assert c_propagate_two_body_dense_scratch(state,times,std.f64.NAN,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 6
+}
