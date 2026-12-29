@@ -13,6 +13,7 @@ from . import _native
 from ._native import GeometryError
 
 _STATE_VERSION = 1
+_ERR_BAD_INTERVAL = -15
 
 
 @dataclass(frozen=True)
@@ -319,7 +320,7 @@ class BVH:
         flags = np.empty(len(o), dtype=np.uint8)
         code, info = _native.call("geo_bvh_occluded", *self._mesh(), o, d, lo, hi, flags)
         _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
-        if code == _native.ERR_BAD_INTERVAL:
+        if code == _ERR_BAD_INTERVAL:
             raise ValueError(f"ray {int(info[0])} requires finite t_min and 0 <= t_min <= t_max")
         if code != _native.OK:
             raise _native.unexpected("geo_bvh_occluded", code)
