@@ -12,9 +12,8 @@ in every wheel.
 
 ## Incantation
 
-The wheel links the MIT-licensed `incantation.triangulation` and `incantation.bvh`
-packages from [blood-incantation](https://github.com/thevilledev/blood-incantation).
-Both carry the same copyright and MIT terms as the bundled [LICENSE](LICENSE).
+The wheel includes `incantation.triangulation` and `incantation.bvh` under the
+[Apache License 2.0](licenses/incantation/LICENSE).
 
 ## Algorithms
 

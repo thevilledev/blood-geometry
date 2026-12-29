@@ -124,7 +124,5 @@ let t: incantation.triangulation.Triangulation = incantation.triangulation.delau
 
 ## Licence
 
-MIT. The shared library contains Blood's runtime, also MIT; its licence and third-party
-notices are in [licenses/blood](licenses/blood) and are included in every wheel. The
-algorithms come from published papers, listed in [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md);
-no code was ported from Triangle or any other library.
+The bindings and Blood runtime use MIT. The Incantation packages use Apache-2.0.
+Each wheel includes the [licences](licenses) and [algorithm references](THIRD-PARTY-NOTICES.md).

@@ -53,9 +53,10 @@ pytest: lib
 
 wheel: lib
 	rm -rf python/src/blood_geometry/_licenses python/build
-	mkdir -p python/src/blood_geometry/_licenses/blood
+	mkdir -p python/src/blood_geometry/_licenses/blood python/src/blood_geometry/_licenses/incantation
 	cp LICENSE THIRD-PARTY-NOTICES.md python/src/blood_geometry/_licenses/
 	cp licenses/blood/* python/src/blood_geometry/_licenses/blood/
+	cp licenses/incantation/LICENSE python/src/blood_geometry/_licenses/incantation/
 	cp README.md python/README.md
 	cd python && $(PYTHON) -m build --wheel --outdir dist
 	rm -f python/README.md
