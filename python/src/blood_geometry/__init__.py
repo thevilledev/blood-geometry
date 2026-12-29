@@ -1,6 +1,6 @@
 """Robust computational geometry for NumPy, written in Blood.
 
-Every function takes and returns NumPy arrays. Predicates decide signs exactly, so results are
+Functions accept NumPy arrays. Predicates decide signs exactly, so results are
 correct on degenerate input: collinear points, points on one circle, duplicates and grids.
 
 >>> import numpy as np, blood_geometry as bg
@@ -25,24 +25,34 @@ from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
 __version__ = "0.2.0"
 
 __all__ = [
+    "BOUNDARY",
     "BVH",
     "BloodTrapError",
     "ClosestPoints",
     "GeometryError",
+    "INSIDE",
     "MAX_COORD",
     "MIN_COORD",
+    "OUTSIDE",
     "RayHits",
     "constrained_delaunay",
     "convex_hull",
     "delaunay",
     "incircle",
+    "locate_ring",
     "merge_vertices",
     "orient2d",
+    "signed_area",
     "triangulate_polygon",
 ]
 
 Duplicates = Literal["merge", "raise"]
 Region = Literal["all", "interior"]
+
+# Location codes shared with geo_locate_ring.
+OUTSIDE = 0
+BOUNDARY = 1
+INSIDE = 2
 
 
 def _predicate(export: str, arrays: Sequence[ArrayLike], names: Sequence[str]):
@@ -229,6 +239,56 @@ def constrained_delaunay(
         raise _native.unexpected("geo_cdt2d", code)
     _check_duplicates(duplicates, int(info[1]))
     return tris[: 3 * int(info[0])].reshape(-1, 3).copy()
+
+
+def signed_area(ring: ArrayLike) -> float:
+    """Signed area of one planar ring, in squared coordinate units.
+
+    Pass projected x, y coordinates of shape ``(n, 2)``. The closing vertex may be repeated or
+    omitted. Counter-clockwise rings give positive area, clockwise rings give negative area,
+    and fewer than three vertices give zero.
+
+    Raises:
+        ValueError: if the shape is wrong or a coordinate is not finite or out of range.
+    """
+    vertices = _native.as_points(ring, "ring", 2)
+    out = np.empty(1, dtype=np.float64)
+    code, info = _native.call("geo_signed_area", vertices, out)
+    _native.raise_for_coords(code, info, [("ring", vertices)])
+    if code == _native.ERR_TOO_MANY:
+        raise ValueError(f"too many ring vertices: {len(vertices)}")
+    if code != _native.OK:
+        raise _native.unexpected("geo_signed_area", code)
+    return float(out[0])
+
+
+def locate_ring(ring: ArrayLike, queries: ArrayLike) -> NDArray[np.int8]:
+    """Classifies projected x, y points against one ring using the even-odd rule.
+
+    Points on an edge or vertex are on the boundary, even for a degenerate ring. All points
+    are outside an empty ring. Reversing the ring leaves the results unchanged.
+
+    Args:
+        ring: shape ``(n, 2)``. The closing vertex may be repeated or omitted.
+        queries: shape ``(m, 2)``, in the same coordinate system as the ring.
+
+    Returns:
+        Shape ``(m,)``, ``int8``, with one of ``OUTSIDE`` (0), ``BOUNDARY`` (1) or ``INSIDE`` (2)
+        per query.
+
+    Raises:
+        ValueError: if a shape is wrong or a coordinate is not finite or out of range.
+    """
+    vertices = _native.as_points(ring, "ring", 2)
+    points = _native.as_points(queries, "queries", 2)
+    out = np.empty(len(points), dtype=np.int8)
+    code, info = _native.call("geo_locate_ring", vertices, points, out)
+    _native.raise_for_coords(code, info, [("ring", vertices), ("queries", points)])
+    if code == _native.ERR_TOO_MANY:
+        raise ValueError("too many ring vertices or queries")
+    if code != _native.OK:
+        raise _native.unexpected("geo_locate_ring", code)
+    return out
 
 
 def _ring(value: ArrayLike, name: str) -> NDArray[np.float64]:

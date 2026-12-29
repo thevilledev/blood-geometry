@@ -55,6 +55,7 @@ success and the position of the problem on failure.
 
 For ray casts, `info[1]` is 1 when the offending number was in the directions rather than
 the origins.
+For `geo_locate_ring` coordinate errors, `info[1]` is 0 for the ring and 1 for the queries.
 
 ## Output sizes
 
@@ -62,6 +63,8 @@ Every result has a bound known in advance, so one call is always enough:
 
 | Result | Slots needed |
 |---|---|
+| Signed area | 1 double |
+| Locations of `m` points | `m` signed bytes |
 | Hull of `n` points | `n` |
 | Triangles of `n` points (Delaunay or constrained) | `6n` (fewer than `2n` triangles) |
 | Hierarchy over `n` triangles, `m = max(2n - 1, 0)` nodes | `boxes` `6m`, `links` `2m`, `order` `n` |
@@ -78,6 +81,8 @@ The count actually written comes back in `info[0]`.
 | `geo_orient2d(a, b, c, out, info)` | One sign per row into `out` (`int8`) |
 | `geo_incircle(a, b, c, d, out, info)` | One sign per row |
 | `geo_convex_hull(pts, out, info)` | Hull indices; `info[0]` = count |
+| `geo_signed_area(ring, out, info)` | Signed area, positive for counter-clockwise input. `info[0]` = 1 |
+| `geo_locate_ring(ring, queries, out, info)` | One `int8_t` per point, 0 outside, 1 boundary, 2 inside. `info[0]` = query count |
 | `geo_delaunay2d(pts, tris, info)` | `info[0]` = triangles, `info[1]` = duplicates merged |
 | `geo_cdt2d(pts, segs, interior, tris, info)` | As above with segments; `interior` 1 keeps only enclosed triangles |
 | `geo_bvh_build(verts, faces, boxes, links, order, info)` | `info[0]` = nodes used |
@@ -87,6 +92,10 @@ The count actually written comes back in `info[0]`.
 | `geo_bvh_closest(verts, faces, boxes, links, order, queries, out, info)` | 5 doubles per query: point, distance, face |
 | `geo_bvh_signed_distance(..., edge_n, vert_n, inward, queries, out, info)` | As above, distance negative inside |
 | `geo_selftest_trap(xs)` | Traps on purpose and returns 0, to test trap reporting |
+
+Both ring operations accept open or explicitly closed rings of projected x, y pairs.
+Coordinates must be zero or have magnitude in `[1e-60, 1e60]`.
+Area is in squared coordinate units. Location uses the even-odd rule.
 
 ### The hierarchy layout
 

@@ -20,3 +20,11 @@ the report rather than being left out.
 
 The `triangle` package wraps Shewchuk's Triangle, whose licence forbids commercial use
 without permission. It is used here only as a yardstick and is not a dependency.
+
+## Ring location
+
+Run `PYTHONPATH=python/src python bench/rings.py` after `make lib`. Each row
+reports the median of five batched calls after warm-up and the output size.
+The vertex case hits the first edge, so it measures the cost of checking the
+whole ring even when the point can be classified immediately. The uniform
+case includes the even-odd traversal for a mix of inside and outside points.

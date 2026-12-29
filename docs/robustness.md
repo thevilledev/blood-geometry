@@ -43,7 +43,16 @@ array and position. Nothing is clamped or rounded.
 | Duplicate points | Merged: see below |
 | Grids, huge or tiny coordinates | No special treatment needed; exactness covers them |
 
-### Duplicate points
+### Single rings
+
+`signed_area` sums oriented edge contributions, including the closing edge.
+It returns zero for fewer than three vertices. For a self-intersecting ring
+oppositely wound regions can cancel. `locate_ring` uses even-odd crossings
+and checks boundary points separately. An empty ring has only outside points.
+A single vertex or a segment still has a boundary. Neither operation merges
+vertices or checks whether the ring forms a simple polygon.
+
+### Duplicate points in hulls and triangulations
 
 Two points are duplicates when both coordinates are equal as doubles (`-0.0` equals `0.0`).
 
