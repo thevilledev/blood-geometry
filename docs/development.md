@@ -99,14 +99,13 @@ To run the Python tests against a library somewhere else, set `BLOOD_GEOMETRY_LI
 Wheels are tagged `py3-none-<platform>`: there is no Python extension inside, so one wheel
 serves every Python 3.
 
-- **Linux:** the tag is `manylinux_<glibc>_<arch>`, taken from the newest glibc symbol the
-  library actually needs. `auditwheel repair` computes and applies it, and
-  `tools/check_wheel_tag.py` checks the result independently. The release build gets
-  `manylinux_2_34`: the thread functions moved into libc in glibc 2.34, and the library
-  links against them there. A plain build on Ubuntu 24.04 would need glibc 2.36, because
-  its linker packs relocations by default; `tools/cc-portable` turns that off. Building
-  inside a `manylinux_2_28` container might lower the floor further and has not been tried.
-- **macOS:** `macosx_15_0_arm64`, Blood's own floor.
+- **Linux** wheels target `manylinux_2_34` on x86-64 and arm64. The library uses thread
+  functions from glibc 2.34. Build in the Debian 12 (Bookworm) Python image so `fmod`
+  does not pick up a glibc 2.38 dependency from Ubuntu 24.04. Use `tools/cc-portable`
+  to disable packed relocations, which would require glibc 2.36. The workflow asks
+  `auditwheel repair` to enforce the 2.34 target and checks the resulting tag against
+  the library with `tools/check_wheel_tag.py`.
+- **macOS** wheels target `macosx_15_0_arm64`, the minimum version supported by Blood.
 
 ### CPU targets
 
