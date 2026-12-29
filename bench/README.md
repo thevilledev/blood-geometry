@@ -52,3 +52,35 @@ gave these results for batches of 10,000 windows. Times are in milliseconds.
 | 10,000 | 1.66 | 0.75 | 2.58 | 36.0 | 437,472 | 1,614 | 92,920 |
 | 100,000 | 17.25 | 1.37 | 10.85 | 45.6 | 4,373,472 | 16,029 | 208,240 |
 | 1,000,000 | 221.41 | 2.29 | 26.18 | 138.7 | 43,733,472 | 160,318 | 1,362,552 |
+
+## Native NumPy batches
+
+Run the same script against a release library and its matching Python source.
+Set the worker count before import.
+
+```sh
+BLOOD_THREADS=1 PYTHONPATH=python/src python bench/native_batches.py
+BLOOD_THREADS=4 PYTHONPATH=python/src python bench/native_batches.py
+```
+
+The timings cover the entire NumPy call, including allocation of its result.
+The default run takes the median of nine repetitions after one warm-up per
+operation. It uses 250,000 rows and a fixed seed. A single triangle gives
+125,475 hits and keeps the cost of assembling the result visible. Complex
+meshes spend a larger share of the time in traversal. The interpolation
+case reuses hits. Projection inputs are contiguous doubles.
+
+One run on an Apple M1 Pro, macOS arm64, Blood 0.0.25, Python 3.12.16 and
+NumPy 2.6.0 produced the following times in milliseconds. The baseline was
+`ac89e96`. The two worker counts are separate processes.
+
+| Operation | Baseline, 1 | Native batches, 1 | Baseline, 4 | Native batches, 4 |
+|---|---:|---:|---:|---:|
+| Ray cast with one direction | 25.78 | 10.05 | 19.94 | 4.04 |
+| Ray cast with dense directions | 24.61 | 10.54 | 18.78 | 4.54 |
+| Occlusion with shared direction and bounds | 18.17 | 9.04 | 4.46 | 2.62 |
+| Interpolate XYZ | 10.85 | 2.41 | 10.80 | 1.28 |
+| Forward Mercator | 11.20 | 11.14 | 11.11 | 3.16 |
+| Inverse Mercator | 12.61 | 12.86 | 12.58 | 3.55 |
+| Geodetic to ECEF | 6.82 | 6.74 | 6.86 | 2.18 |
+| ECEF to ENU | 0.73 | 0.74 | 0.72 | 0.42 |

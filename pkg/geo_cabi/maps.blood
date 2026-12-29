@@ -19,33 +19,77 @@ priv fn check_world(rows: [f64], inverse: bool, tiles: bool, mut info: [u64]) ->
     OK
 }
 
+// Each caller checks its entire input domain before launching workers.
+// A chunk contains complete rows so even the final short tail can be
+// converted independently with no staging or reordering.
+priv const MAP_CHUNK: u64 = 2048
+
+priv enum Conversion { Project, Inverse, Ecef, Enu(incantation.geodesy.Frame) }
+
+priv fn convert_chunk(op: Conversion, src: [f64], mut dst: [f64]) -> bool {
+    match op {
+        .Project => {
+            for i: u64 in 0..src.len() / 2 {
+                let .Some(p) = incantation.geodesy.mercator(ll(src, 2 * i)) else { return false }
+                dst[2 * i] = p.x
+                dst[2 * i + 1] = p.y
+            }
+        }
+        .Inverse => {
+            for i: u64 in 0..src.len() / 2 {
+                let xy = incantation.geodesy.XY { x: src[2 * i], y: src[2 * i + 1] }
+                let .Some(p) = incantation.geodesy.inverse_mercator(xy) else { return false }
+                dst[2 * i] = p.lon
+                dst[2 * i + 1] = p.lat
+            }
+        }
+        .Ecef => {
+            for i: u64 in 0..src.len() / 3 {
+                let .Some(p) = incantation.geodesy.ecef(ll(src, 3 * i), src[3 * i + 2]) else { return false }
+                write_xyz(mut dst, 3 * i, p)
+            }
+        }
+        .Enu(frame) => {
+            for i: u64 in 0..src.len() / 3 {
+                let p = incantation.geodesy.XYZ { x: src[3 * i], y: src[3 * i + 1], z: src[3 * i + 2] }
+                let .Some(q) = frame.to_enu(p) else { return false }
+                write_xyz(mut dst, 3 * i, q)
+            }
+        }
+    }
+    true
+}
+
+priv fn convert_rows(rows: [f64], op: Conversion, mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
+    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
+    let width: u64 = if op is .Project || op is .Inverse { 2 } else { 3 }
+    let step = MAP_CHUNK * width
+    let failed = std.sync.Atomic.new(false)
+    std.tasks.par_for_chunks_mut(mut out[0..rows.len()], step) { index, mut chunk =>
+        let base = index * step
+        if !convert_chunk(op, rows[base..base + chunk.len()], mut chunk) { failed.store(true, .Relaxed) }
+    }
+    if std.sync.Atomic.into_inner(move failed) { return ERR_RANGE }
+    info[0] = rows.len() / width
+    OK
+}
+
 @export("geo_lonlat_to_mercator")
 pub fn c_lonlat_to_mercator(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
     let code = check_world(rows, false, true, mut info)
     if code != OK { return code }
-    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
-    for i: u64 in 0..rows.len() / 2 {
-        let .Some(p) = incantation.geodesy.mercator(ll(rows, 2 * i)) else { return ERR_RANGE }
-        out[2 * i] = p.x
-        out[2 * i + 1] = p.y
+    provide { std.tasks.PoolTasks } {
+        convert_rows(rows, .Project, mut out, mut info)
     }
-    info[0] = rows.len() / 2
-    OK
 }
 
 @export("geo_mercator_to_lonlat")
 pub fn c_mercator_to_lonlat(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
     let code = check_world(rows, true, true, mut info)
     if code != OK { return code }
-    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
-    for i: u64 in 0..rows.len() / 2 {
-        let xy = incantation.geodesy.XY { x: rows[2 * i], y: rows[2 * i + 1] }
-        let .Some(p) = incantation.geodesy.inverse_mercator(xy) else { return ERR_RANGE }
-        out[2 * i] = p.lon
-        out[2 * i + 1] = p.lat
+    provide { std.tasks.PoolTasks } {
+        convert_rows(rows, .Inverse, mut out, mut info)
     }
-    info[0] = rows.len() / 2
-    OK
 }
 
 @export("geo_tile_bounds")
@@ -158,13 +202,9 @@ pub fn c_geodetic_to_ecef(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
     if info.len() < INFO_LEN { return ERR_SHAPE }
     let r = check_geodetic(rows, mut info)
     if r != OK { return r }
-    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
-    for i: u64 in 0..rows.len() / 3 {
-        let .Some(p) = incantation.geodesy.ecef(ll(rows, 3 * i), rows[3 * i + 2]) else { return ERR_RANGE }
-        write_xyz(mut out, 3 * i, p)
+    provide { std.tasks.PoolTasks } {
+        convert_rows(rows, .Ecef, mut out, mut info)
     }
-    info[0] = rows.len() / 3
-    OK
 }
 
 @export("geo_ecef_to_enu")
@@ -175,13 +215,8 @@ pub fn c_ecef_to_enu(rows: [f64], origin: [f64], mut out: [f64], mut info: [u64]
     if r != OK { return r }
     let o = check_geodetic(origin, mut info)
     if o != OK { info[1] = 1; return o }
-    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
     let .Some(frame) = incantation.geodesy.Frame.new(ll(origin, 0), origin[2]) else { return ERR_RANGE }
-    for i: u64 in 0..rows.len() / 3 {
-        let p = incantation.geodesy.XYZ { x: rows[3 * i], y: rows[3 * i + 1], z: rows[3 * i + 2] }
-        let .Some(q) = frame.to_enu(p) else { return ERR_RANGE }
-        write_xyz(mut out, 3 * i, q)
+    provide { std.tasks.PoolTasks } {
+        convert_rows(rows, .Enu(frame), mut out, mut info)
     }
-    info[0] = rows.len() / 3
-    OK
 }

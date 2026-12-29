@@ -1,0 +1,56 @@
+namespace geo_cabi
+
+test "separate ray outputs preserve misses and extra capacity" {
+    let v = tetra_verts()
+    let f = tetra_faces()
+    let b = build(v, f)
+    let o: Vec<f64> = [0.25, 0.25, 1.5, 2.0, 0.0, 1.0]
+    let d: Vec<f64> = [0.0, 0.0, -1.0]
+    let t: Vec<f64> = Vec.filled(3, 77.0)
+    let ids: Vec<i64> = Vec.filled(3, 77)
+    let w: Vec<f64> = Vec.filled(7, 77.0)
+    let p: Vec<f64> = Vec.filled(7, 77.0)
+    let i = info()
+    assert c_bvh_ray_hits(v, f, b.boxes, b.links, b.order, o, d, mut t, mut ids, mut w, mut p[0..5], mut i) == ERR_OUTPUT
+    assert i[0] == 2
+    assert c_bvh_ray_hits(v, f, [], b.links, b.order, o, d, mut t, mut ids, mut w, mut p, mut i) == ERR_BAD_BVH
+    assert c_bvh_ray_hits(v, f, b.boxes, b.links, b.order, o, [], mut t, mut ids, mut w, mut p, mut i) == ERR_SHAPE
+    d[0] = std.f64.NAN
+    assert c_bvh_ray_hits(v, f, b.boxes, b.links, b.order, o, d, mut t, mut ids, mut w, mut p, mut i) == ERR_NOT_FINITE
+    assert i[0] == 0 && i[1] == 1
+    d[0] = 0.0
+    o[5] = 1e61
+    assert c_bvh_ray_hits(v, f, b.boxes, b.links, b.order, o, d, mut t, mut ids, mut w, mut p, mut i) == ERR_RANGE
+    assert i[0] == 5 && i[1] == 0
+    o[5] = 1.0
+    for j: u64 in 0..3 { assert t[j] == 77.0 && ids[j] == 77 }
+    for j: u64 in 0..7 { assert w[j] == 77.0 && p[j] == 77.0 }
+    assert c_bvh_ray_hits(v, f, b.boxes, b.links, b.order, o, d, mut t, mut ids, mut w, mut p, mut i) == OK
+    assert i[0] == 2 && t[0] == 1.0 && t[1] == std.f64.INFINITY && t[2] == 77.0
+    assert ids == [3i64, -1i64, 77i64]
+    assert w == [0.25, 0.25, 0.5, 0.0, 0.0, 0.0, 77.0]
+    assert p[0] == 0.25 && p[1] == 0.25 && p[2] == 0.5 && p[6] == 77.0
+    for j: u64 in 3..6 { assert p[j].is_nan() }
+}
+
+test "shared vector and bounds need one or N rows" {
+    let v = tetra_verts()
+    let f = tetra_faces()
+    let b = build(v, f)
+    let o: Vec<f64> = [0.25, 0.25, 1.5]
+    let d: Vec<f64> = [0.0, 0.0, -1.0]
+    let lo: Vec<f64> = [0.0]
+    let hi: Vec<f64> = [0.5, 1.0, 2.0]
+    let out: Vec<u8> = Vec.filled(4, 99)
+    let i = info()
+    assert c_bvh_occluded_broadcast(v, f, b.boxes, b.links, b.order, o, d, hi[0..2], hi, mut out, mut i) == ERR_SHAPE
+    assert c_bvh_occluded_broadcast(v, f, b.boxes, b.links, b.order, o, d, lo, hi, mut out[0..2], mut i) == ERR_OUTPUT
+    assert i[0] == 3
+    hi[2] = -1.0
+    assert c_bvh_occluded_broadcast(v, f, b.boxes, b.links, b.order, o, d, lo, hi, mut out, mut i) == ERR_BAD_INTERVAL
+    assert i[0] == 2
+    for x in out { assert x == 99 }
+    hi[2] = 2.0
+    assert c_bvh_occluded_broadcast(v, f, b.boxes, b.links, b.order, o, d, lo, hi, mut out, mut i) == OK
+    assert i[0] == 3 && out == [0u8, 1u8, 1u8, 99u8]
+}

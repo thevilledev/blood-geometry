@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -30,6 +31,31 @@ class _Interpolation:
             raise ValueError("values must be a real array with one row per vertex")
         faces = _native.as_indices(triangles, "triangles", 3, len(data))
         rows = self.face.reshape(-1)
+        width = math.prod(data.shape[1:])
+        # Avoid converting an entire large attribute table for a handful of
+        # samples. Keep NumPy's handling of extended precision and array fills.
+        direct = data.dtype == np.float64 and data.flags.c_contiguous and data.flags.aligned
+        fill = np.asarray(fill_value)
+        scalar_fill = fill.ndim == 0 and fill.dtype.kind in "fiub"
+        if width and scalar_fill and (direct or (len(data) <= len(rows) and data.itemsize <= 8)):
+            out = np.empty(self.face.shape + data.shape[1:], dtype=np.float64)
+            code, info = _native.call(
+                "geo_interpolate",
+                np.require(faces, requirements=["A"]),
+                np.require(rows, dtype=np.int64, requirements=["C", "A"]),
+                np.require(self.barycentric, dtype=np.float64, requirements=["C", "A"]),
+                np.require(data, dtype=np.float64, requirements=["C", "A"]),
+                np.uint64(width),
+                float(fill),
+                out,
+            )
+            if code == _native.ERR_INDEX:
+                raise ValueError("the query refers to a face outside triangles")
+            if code == _native.ERR_SHAPE:
+                raise ValueError("each query needs three barycentric weights")
+            if code != _native.OK:
+                raise _native.unexpected("geo_interpolate", code)
+            return out
         if np.any(rows >= len(faces)):
             raise ValueError("the query refers to a face outside triangles")
         result = np.full((len(rows),) + data.shape[1:], fill_value, dtype=np.float64)

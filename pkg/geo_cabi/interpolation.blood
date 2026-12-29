@@ -1,0 +1,56 @@
+/// Gather per-vertex attributes directly into the caller's result for a
+/// batch of TriMesh2D samples or BVH hits. No expanded (N,3,width) array.
+namespace geo_cabi
+
+priv const INTERPOLATION_CHUNK: u64 = 4096
+
+@export("geo_interpolate")
+pub fn c_interpolate(faces: [u32], ids: [i64], weights: [f64], values: [f64],
+    width: u64, fill: f64, mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || faces.len() % 3 != 0 || weights.len() % 3 != 0 { return ERR_SHAPE }
+    if weights.len() / 3 != ids.len() || width == 0 || values.len() % width != 0 { return ERR_SHAPE }
+    if ids.len() > std.u64.MAX / 8 / width { return ERR_TOO_MANY }
+    let vertices = values.len() / width
+    for i: u64 in 0..faces.len() {
+        if faces[i].to_u64() >= vertices {
+            info[0] = i
+            info[1] = 0
+            return ERR_INDEX
+        }
+    }
+    for i: u64 in 0..ids.len() {
+        if ids[i] >= 0 && ids[i].to_u64() >= faces.len() / 3 {
+            info[0] = i
+            info[1] = 1
+            return ERR_INDEX
+        }
+    }
+    let size = width * ids.len()
+    info[0] = size
+    if out.len() < size { return ERR_OUTPUT }
+    if size == 0 { return OK }
+    let rows = std.num.min(INTERPOLATION_CHUNK, ids.len())
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut out[0..size], rows * width) { index, mut chunk =>
+            for i: u64 in 0..chunk.len() / width {
+                let j = index * rows + i
+                let base = i * width
+                if ids[j] < 0 {
+                    for k: u64 in 0..width { chunk[base + k] = fill }
+                    continue
+                }
+                let face = 3 * ids[j].to_u64()
+                let a = faces[face].to_u64() * width
+                let b = faces[face + 1].to_u64() * width
+                let c = faces[face + 2].to_u64() * width
+                let u = weights[3 * j]
+                let v = weights[3 * j + 1]
+                let w = weights[3 * j + 2]
+                for k: u64 in 0..width {
+                    chunk[base + k] = u * values[a + k] + v * values[b + k] + w * values[c + k]
+                }
+            }
+        }
+    }
+    OK
+}

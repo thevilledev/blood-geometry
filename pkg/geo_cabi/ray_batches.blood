@@ -1,0 +1,118 @@
+/// Batch adapters for a shared viewpoint, direction or interval. The
+/// traversal and all geometric decisions still belong to Incantation.
+namespace geo_cabi
+
+priv fn ray_rows(verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], count: u64, mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || verts.len() % 3 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
+    if origins.len() % 3 != 0 || dirs.len() % 3 != 0 { return ERR_SHAPE }
+    if origins.len() != 3 && origins.len() / 3 != count { return ERR_SHAPE }
+    if dirs.len() != 3 && dirs.len() / 3 != count { return ERR_SHAPE }
+    if !bvh_shape_ok(faces, boxes, links, order) { return ERR_BAD_BVH }
+    info[1] = 0
+    let ro = check_reach(origins, mut info)
+    if ro != OK { return ro }
+    let rd = check_dirs(dirs, mut info)
+    if rd != OK { info[1] = 1 }
+    rd
+}
+
+@inline
+priv fn ray_vector(xyz: [f64], index: u64) -> incantation.bvh.Point3 {
+    let i = if xyz.len() == 3 { 0 } else { 3 * index }
+    incantation.bvh.Point3 { x: xyz[i], y: xyz[i + 1], z: xyz[i + 2] }
+}
+
+/// As geo_bvh_ray_cast, with one or N origins/directions and separate
+/// contiguous arrays for t, face ID, three weights and hit XYZ.
+@export("geo_bvh_ray_hits")
+pub fn c_bvh_ray_hits(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], mut t: [f64], mut ids: [i64],
+    mut bary: [f64], mut xyz: [f64], mut info: [u64],
+) -> i32 {
+    let n = std.num.max(origins.len(), dirs.len()) / 3
+    let code = ray_rows(verts, faces, boxes, links, order, origins, dirs, n, mut info)
+    if code != OK { return code }
+    info[0] = n
+    if t.len() < n || ids.len() < n || bary.len() < 3 * n || xyz.len() < 3 * n { return ERR_OUTPUT }
+    // The staging array stores three doubles and a padded face ID per ray.
+    if n > std.u64.MAX / 32 { return ERR_TOO_MANY }
+    let miss = incantation.bvh.RayHit { t: std.f64.INFINITY, face: incantation.bvh.NO_FACE, w1: 0.0, w2: 0.0 }
+    let hits: Vec<incantation.bvh.RayHit> = Vec.filled(n, miss)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut hits, QUERY_CHUNK) { index, mut chunk =>
+            let todo: Vec<u32> = Vec.with_capacity(64)
+            for i: u64 in 0..chunk.len() {
+                let j = index * QUERY_CHUNK + i
+                chunk[i] = incantation.bvh.bvh_ray_cast(verts, faces, boxes, links, order,
+                    ray_vector(origins, j), ray_vector(dirs, j), mut todo)
+            }
+        }
+    }
+    // Scatter into the four caller-owned arrays in one pass. A miss never
+    // evaluates infinity times zero, even when a direction component is zero.
+    for i: u64 in 0..n {
+        let h = hits[i]
+        t[i] = h.t
+        let j = 3 * i
+        if h.face == incantation.bvh.NO_FACE {
+            ids[i] = -1
+            for k: u64 in 0..3 {
+                bary[j + k] = 0.0
+                xyz[j + k] = std.f64.NAN
+            }
+        } else {
+            ids[i] = h.face.to_i64()
+            bary[j] = 1.0 - h.w1 - h.w2
+            bary[j + 1] = h.w1
+            bary[j + 2] = h.w2
+            let o = ray_vector(origins, i)
+            let d = ray_vector(dirs, i)
+            xyz[j] = o.x + h.t * d.x
+            xyz[j + 1] = o.y + h.t * d.y
+            xyz[j + 2] = o.z + h.t * d.z
+        }
+    }
+    OK
+}
+
+@inline
+priv fn ray_limit(bounds: [f64], i: u64) -> f64 {
+    bounds[if bounds.len() == 1 { 0 } else { i }]
+}
+
+/// As geo_bvh_occluded, also accepting a single origin, direction,
+/// lower bound or upper bound to reuse for the whole batch.
+@export("geo_bvh_occluded_broadcast")
+pub fn c_bvh_occluded_broadcast(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], t_min: [f64], t_max: [f64], mut out: [u8], mut info: [u64],
+) -> i32 {
+    let bounds = std.num.max(t_min.len(), t_max.len())
+    let n = std.num.max(std.num.max(origins.len(), dirs.len()) / 3, bounds)
+    if t_min.len() != 1 && t_min.len() != n || t_max.len() != 1 && t_max.len() != n { return ERR_SHAPE }
+    let code = ray_rows(verts, faces, boxes, links, order, origins, dirs, n, mut info)
+    if code != OK { return code }
+    for i: u64 in 0..bounds {
+        let lo = ray_limit(t_min, i)
+        if !(lo.is_finite() && lo >= 0.0 && ray_limit(t_max, i) >= lo) {
+            info[0] = i
+            return ERR_BAD_INTERVAL
+        }
+    }
+    info[0] = n
+    if out.len() < n { return ERR_OUTPUT }
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut out[0..n], QUERY_CHUNK) { index, mut chunk =>
+            let todo: Vec<u32> = Vec.with_capacity(64)
+            for i: u64 in 0..chunk.len() {
+                let j = index * QUERY_CHUNK + i
+                let hit = incantation.bvh.bvh_occluded(verts, faces, boxes, links, order,
+                    ray_vector(origins, j), ray_vector(dirs, j), ray_limit(t_min, j), ray_limit(t_max, j), mut todo)
+                chunk[i] = if hit { 1 } else { 0 }
+            }
+        }
+    }
+    OK
+}

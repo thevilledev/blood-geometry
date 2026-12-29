@@ -177,10 +177,18 @@ rule 4 exists. `geo_selftest_trap` traps on purpose so a caller can test this pa
 
 ## Threads
 
-`geo_orient2d`, `geo_incircle`, rectangle counting (including the checks in
-`geo_box_fill`) and the four BVH queries split large batches across a thread
-pool. Its size is the number of CPUs, or `BLOOD_THREADS` if set when the library is loaded.
-Results do not depend on the thread count. The other functions run on the calling thread.
+The Python bindings use `ctypes.CDLL`, which releases the GIL for the
+duration of each native call. Python argument handling and result object
+creation still use the GIL on standard CPython. Keep input arrays unchanged
+until the call finishes, including when several threads share a mesh.
+
+Large batches of predicates, BVH queries, triangle location and
+[attribute interpolation](sampling.md#c-interface) use the native worker
+pool. So do rectangle counts and nearest queries, KD-tree neighborhood
+searches and the four [coordinate transforms](maps.md#c-interface).
+The pool defaults to the CPU count. Set `BLOOD_THREADS` before importing
+the library to choose a different size. See the [batch benchmarks](../bench/README.md#native-numpy-batches)
+for measurements with one and four workers.
 
 Any thread may call the library without registering first. Blood keeps a little memory for
 each calling thread and frees it when the thread ends; `geo_thread_leave()` frees it earlier.
