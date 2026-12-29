@@ -70,6 +70,37 @@ covered = labels != bg.OUTSIDE  # include the boundary
 Counter-clockwise rings have positive signed area. Reversing the vertices
 changes the sign and leaves the labels unchanged.
 
+## Simplify a projected GPS track
+
+Classify the original samples before simplifying the path. Use the retained
+row indices to keep timestamps and elevations aligned, even when two GPS
+samples have identical coordinates.
+
+```python
+import numpy as np
+import blood_geometry as bg
+
+points = np.array([[0, 0], [1, 1], [1, 1], [2, 0]])
+times = np.array([0, 5, 10, 15])
+elevations = np.array([8.1, 8.3, 8.4, 8.9])
+kept = bg.simplify_indices(points, tolerance=0.5)
+print(kept.tolist())  # [0, 1, 3]
+print(points[kept], times[kept], elevations[kept])
+```
+
+The tolerance uses the same units as the points. Douglas–Peucker simplifies
+lines and can create self-intersections. Use a topology-preserving algorithm
+for polygons.
+
+Run [the track example](examples/projected_track.py) with the installed wheel.
+The optional plot shows the simplified track over the parcel triangulation.
+
+```sh
+python examples/projected_track.py
+uv pip install matplotlib
+python examples/projected_track.py --plot track.png
+```
+
 ## Cast rays at a mesh
 
 Build a bounding volume hierarchy (`BVH`) once and reuse it for batches of queries.

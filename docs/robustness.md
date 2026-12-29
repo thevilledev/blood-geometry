@@ -52,6 +52,18 @@ and checks boundary points separately. An empty ring has only outside points.
 A single vertex or a segment still has a boundary. Neither operation merges
 vertices or checks whether the ring forms a simple polygon.
 
+### Line simplification
+
+`simplify_indices` measures approximate distances to line segments. It splits
+only when the largest distance exceeds the tolerance. If several samples tie,
+the first wins. A zero tolerance can still remove collinear samples. An empty
+line returns no indices, a single point returns `[0]`, and longer lines always
+retain the first and last rows even if the two positions coincide.
+
+Douglas–Peucker can create self-intersections and remove boundary crossings.
+Classify the original samples when the distinction matters. Polygon simplification
+requires an algorithm that preserves topology.
+
 ### Duplicate points in hulls and triangulations
 
 Two points are duplicates when both coordinates are equal as doubles (`-0.0` equals `0.0`).

@@ -42,16 +42,42 @@ pub fn c_locate_ring(ring: [f64], queries: [f64], mut out: [i8], mut info: [u64]
         info[0] = n
         return ERR_OUTPUT
     }
-    let vertices = points2(ring)
+    let .Some(labels) = incantation.geometry.locate_batch(points2(ring), points2(queries)) else {
+        return ERR_RANGE
+    }
     for i: u64 in 0..n {
-        let p = incantation.geometry.Point { x: queries[2 * i], y: queries[2 * i + 1] }
-        let .Some(location) = incantation.geometry.locate(vertices, p) else { return ERR_RANGE }
-        out[i] = match location {
+        out[i] = match labels[i] {
             .Outside => 0
             .Boundary => 1
             .Inside => 2
         }
     }
     info[0] = n
+    OK
+}
+
+/// Douglas–Peucker simplification of a line. Reserve one index per input
+/// point. The first info[0] indices select the retained rows in input order.
+@export("geo_simplify_indices")
+pub fn c_simplify_indices(pts: [f64], tolerance: f64, mut out: [u64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    info[1] = 0
+    let r = check_points2(pts, mut info)
+    if r != OK { return r }
+    if !tolerance.is_finite() || tolerance < 0.0 {
+        info[0] = 0
+        info[1] = 1
+        return if tolerance.is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
+    }
+    let n = pts.len() / 2
+    if out.len() < n {
+        info[0] = n
+        return ERR_OUTPUT
+    }
+    let .Some(kept) = incantation.geometry.simplify_indices(points2(pts), tolerance) else {
+        return ERR_RANGE
+    }
+    for i: u64 in 0..kept.len() { out[i] = kept[i] }
+    info[0] = kept.len()
     OK
 }

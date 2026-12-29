@@ -45,6 +45,7 @@ __all__ = [
     "merge_vertices",
     "orient2d",
     "signed_area",
+    "simplify_indices",
     "triangulate_polygon",
 ]
 
@@ -291,6 +292,41 @@ def locate_ring(ring: ArrayLike, queries: ArrayLike) -> NDArray[np.int8]:
     if code != _native.OK:
         raise _native.unexpected("geo_locate_ring", code)
     return out
+
+
+def simplify_indices(points: ArrayLike, tolerance: float) -> NDArray[np.uint64]:
+    """Simplifies a planar line with Douglas–Peucker and returns the retained row indices.
+
+    Both endpoints are kept even when their coordinates coincide. Use the same indices for
+    each per-point attribute, e.g. ``points[kept]`` and ``times[kept]``. Simplification can create
+    self-intersections. Use a topology-preserving algorithm to simplify polygons.
+
+    Args:
+        points: shape ``(n, 2)``, in traversal order.
+        tolerance: finite nonnegative distance in the same units as the points.
+
+    Returns:
+        A one-dimensional ``uint64`` array of increasing indices into ``points``.
+
+    Raises:
+        ValueError: if the shape or tolerance is invalid, or a coordinate is not finite or
+            out of range.
+    """
+    pts = _native.as_points(points, "points", 2)
+    scalar = np.asarray(tolerance)
+    if scalar.ndim != 0 or scalar.dtype.kind not in "fiu":
+        raise ValueError("tolerance must be a real scalar")
+    distance = float(scalar)
+    if not np.isfinite(distance) or distance < 0:
+        raise ValueError("tolerance must be finite and nonnegative")
+    out = np.empty(len(pts), dtype=np.uint64)
+    code, info = _native.call("geo_simplify_indices", pts, distance, out)
+    _native.raise_for_coords(code, info, [("points", pts)])
+    if code == _native.ERR_TOO_MANY:
+        raise ValueError(f"too many points: {len(pts)}")
+    if code != _native.OK:
+        raise _native.unexpected("geo_simplify_indices", code)
+    return out[: int(info[0])].copy()
 
 
 def _ring(value: ArrayLike, name: str) -> NDArray[np.float64]:
