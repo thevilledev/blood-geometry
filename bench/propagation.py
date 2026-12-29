@@ -14,7 +14,7 @@ from time import perf_counter_ns
 import numpy as np
 
 
-def worker(size, repeat, reference, dense):
+def worker(size, repeat, reference, optimized):
     import blood_geometry as bg
 
     state = np.array([7000., -550., 1100., 0.5, 7.7, 1.2])
@@ -24,7 +24,8 @@ def worker(size, repeat, reference, dense):
     result = {"ms": {}}
 
     def measure(name, fn, *, approximate=False):
-        path = reference / (("propagate" if approximate else name) + ".npy")
+        key = "propagate" if approximate else name.removesuffix("_fresh")
+        path = reference / (key + ".npy")
         warm = fn()
         if warm.shape != (size, 6) or warm.dtype != np.float64 or not np.isfinite(warm).all():
             raise ValueError(f"{name} returned invalid states")
@@ -59,7 +60,12 @@ def worker(size, repeat, reference, dense):
     # Both builds rotate the exact same baseline states.
     states = np.load(reference / "propagate.npy")
     measure("inertial_to_fixed", lambda: bg.inertial_to_fixed(states, angles, rate))
-    if dense:
+    if optimized:
+        # Use a distinct ndarray view for each call so setup is timed
+        # and a previous grid cannot supply the scalar factors.
+        measure("propagate_fresh", lambda: bg.propagate_two_body(state, times.view(), 398600.4418))
+        measure("inertial_to_fixed_fresh",
+                lambda: bg.inertial_to_fixed(states, angles.view(), rate))
         measure("dense", lambda: bg.propagate_two_body(state, times, 398600.4418, dense=True),
                 approximate=True)
     print(json.dumps(result))
@@ -73,10 +79,10 @@ def main():
     parser.add_argument("--repeat", type=int, default=7)
     parser.add_argument("--json", type=Path)
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
-    parser.add_argument("--dense", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--optimized", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
-        worker(args.size, args.repeat, args.worker, args.dense)
+        worker(args.size, args.repeat, args.worker, args.optimized)
         return
     if not args.baseline or min(args.size, args.repeat, *args.threads) < 1:
         parser.error("provide a baseline checkout and positive sizes, repetitions and threads")
@@ -97,11 +103,12 @@ def main():
                 raw = subprocess.check_output([
                     sys.executable, str(script), "--worker", tmp,
                     "--size", str(args.size), "--repeat", str(args.repeat),
-                    *(["--dense"] if name == "optimized" else []),
+                    *(["--optimized"] if name == "optimized" else []),
                 ], env=env, text=True, cwd=root)
                 times[name] = json.loads(raw)
-            for mode in ("propagate", "inertial_to_fixed", "dense"):
-                original = "propagate" if mode == "dense" else mode
+            for mode in ("propagate_fresh", "propagate", "inertial_to_fixed_fresh",
+                         "inertial_to_fixed", "dense"):
+                original = "propagate" if mode == "dense" else mode.removesuffix("_fresh")
                 old = median(times["baseline"]["ms"][original])
                 new = median(times["optimized"]["ms"][mode])
                 check = "bitwise identical"

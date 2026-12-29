@@ -203,25 +203,30 @@ def orbit(run, n):
         r = state[:3]
         return np.concatenate((state[3:], (-mu / np.linalg.norm(r)**3) * r))
 
-    def integrate():
-        sol = solve_ivp(rhs, (t[0], t[-1]), initial, t_eval=t, method="DOP853",
-                        rtol=1e-12, atol=1e-13)
+    def integrate(**kwargs):
+        sol = solve_ivp(rhs, (t[0], t[-1]), initial, method="DOP853",
+                        rtol=1e-12, atol=1e-13, **kwargs)
         if not sol.success:
             raise RuntimeError(sol.message)
-        return np.ascontiguousarray(sol.y.T)
+        return sol
 
-    # Check each propagation mode directly against the same SciPy trajectory.
-    run.compare("Two-body states", n, {
-        "SciPy": integrate,
-        "Geometry": lambda: bg.propagate_two_body(initial, t, mu),
+    # A new view has the same data but cannot inherit a prepared grid.
+    # Measure fresh calls separately to avoid evicting the reused grid.
+    run.compare("Two-body, fresh", n, {
+        "SciPy": lambda: np.ascontiguousarray(integrate(t_eval=t).y.T),
+        "Geometry": lambda: bg.propagate_two_body(initial, t.view(), mu),
         "Geometry dense": lambda: bg.propagate_two_body(initial, t, mu, dense=True),
+    }, atol=1e-6, rtol=0)
+    solution = integrate(dense_output=True).sol
+    run.compare("Two-body, reused", n, {
+        "SciPy solution": lambda: np.ascontiguousarray(solution(t).T),
+        "Geometry": lambda: bg.propagate_two_body(initial, t, mu),
     }, atol=1e-6, rtol=0)
     states = bg.propagate_two_body(initial, t, mu)
     rate = 7.292115e-5
     angle = t * rate
 
-    def fixed():
-        c, s = np.cos(angle), np.sin(angle)
+    def fixed(c, s):
         x, y, z, vx, vy, vz = states.T
         out = np.empty_like(states)
         out[:, 0] = c*x + s*y
@@ -232,9 +237,14 @@ def orbit(run, n):
         out[:, 5] = vz
         return out
 
-    run.compare("Inertial to fixed", n, {
+    run.compare("Inertial to fixed, fresh", n, {
+        "Geometry": lambda: bg.inertial_to_fixed(states, angle.view(), rate),
+        "NumPy": lambda: fixed(np.cos(angle), np.sin(angle)),
+    })
+    c, s = np.cos(angle), np.sin(angle)
+    run.compare("Inertial to fixed, reused", n, {
         "Geometry": lambda: bg.inertial_to_fixed(states, angle, rate),
-        "NumPy": fixed,
+        "NumPy factors": lambda: fixed(c, s),
     })
 
 

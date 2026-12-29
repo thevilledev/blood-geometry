@@ -172,3 +172,51 @@ def test_rotation_factors_are_readonly_and_release_with_angles():
     del factors, angles
     gc.collect()
     assert owner() is None and grid() is None
+
+
+@pytest.mark.parametrize("speed", [1., 1.05, np.sqrt(2.), 1.7])
+def test_repeated_epochs_recompute_states_and_reject_changed_keys(speed):
+    times = np.linspace(-4, 4, 4101)[::-1]
+    times[:3] = [-0., np.pi, 2*np.pi]
+    rv = np.array([1., -0., 0., 0., speed, 0.])
+
+    def check(mu):
+        expected = bg.propagate_two_body(rv, times, np.full(times.shape, mu))
+        actual = bg.propagate_two_body(rv, times, mu)
+        np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+        actual.fill(np.inf)
+
+    check(1.)
+    rv *= -1
+    check(1.)
+    times[[2, 4100]] = [0.1, -0.5]
+    check(1.)
+    check(1.)
+    rv[4] = np.nextafter(rv[4], -np.inf)
+    check(1.)
+    check(1.)
+    check(1.2)
+    check(1.2)
+    times[3073] = np.inf
+    with pytest.raises(ValueError, match=f"flat index {3073*8+6}$"):
+        bg.propagate_two_body(rv, times, -1.)
+
+
+def test_phase_grid_does_not_keep_times_alive_or_serve_dense_queries():
+    import gc
+    import weakref
+    from blood_geometry import _native, _orbits
+
+    if not hasattr(_native.lib, "geo_orbit_grid_scratch"):
+        pytest.skip("older native library")
+    times = np.linspace(-0.02, 0.02, 4097)
+    state = [1., 0., 0., 0., 1., 0.]
+    bg.propagate_two_body(state, times, 1., dense=True)
+    assert _orbits._epochs.lookup(times, 4, 2) is None
+    bg.propagate_two_body(state, times, 1.)
+    terms = _orbits._epochs.lookup(times, 4, 2)
+    assert terms is not None and not terms.flags.writeable
+    grid, owner = weakref.ref(terms), weakref.ref(times)
+    del terms, times
+    gc.collect()
+    assert owner() is None and grid() is None
