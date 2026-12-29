@@ -59,3 +59,16 @@ order. See [the batch conventions](transforms.md#batch-conventions).
 | `rtn_matrix` | state 6 | 3x3 | `geo_rtn_matrix` |
 | `inertial_to_fixed` | state 6, angle scalar, rate scalar | 6 | `geo_inertial_to_fixed` |
 | `fixed_to_inertial` | state 6, angle scalar, rate scalar | 6 | `geo_fixed_to_inertial` |
+
+## Paired frame rotations
+
+When each state has its own angle and the rate is scalar, the Python
+binding can pass the arrays directly. Other shapes and older libraries
+use packed rows. Both directions preserve the scalar arithmetic.
+
+`geo_rotating_scratch(inverse, states, angles, rate, out, info)` takes a
+`uint32_t` direction (0 for inertial to fixed, 1 for the inverse), six
+doubles per state, one angle per state and a single double rate. Pass
+each slice as a pointer and an element count. As with other
+[scratch exports](c-abi.md#rules), discard the output on any failure.
+Error positions follow the packed rows above.

@@ -1,0 +1,39 @@
+namespace geo_cabi
+
+/// Paired states and angles with one common rate. Discard output on failure.
+@export("geo_rotating_scratch")
+pub fn c_rotating_scratch(inverse: u32, states: [f64], angles: [f64], rate: f64,
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || inverse > 1 || states.len()%6 != 0 ||
+            angles.len() != states.len()/6 { return ERR_SHAPE }
+    let n = angles.len()
+    if n > std.u64.MAX/8 { return ERR_TOO_MANY }
+    info[0] = states.len()
+    if out.len() < states.len() { return ERR_OUTPUT }
+    if n == 0 { return OK }
+    let failed = std.sync.Atomic.new(false)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut out[0..states.len()],4096*6) { index, mut chunk =>
+            let start = index*4096
+            let end = start+chunk.len()/6
+            if !incantation.orbit.rotating_rows(states[6*start..6*end],angles[start..end],
+                    rate,inverse == 1,mut chunk) {
+                failed.store(true,.Relaxed)
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        for i: u64 in 0..n {
+            for j: u64 in 0..6 {
+                if !states[6*i+j].is_finite() { info[0] = 8*i+j; return ERR_NOT_FINITE }
+            }
+            if !angles[i].is_finite() { info[0] = 8*i+6; return ERR_NOT_FINITE }
+            if !rate.is_finite() { info[0] = 8*i+7; return ERR_NOT_FINITE }
+        }
+        for i: u64 in 0..states.len() {
+            if !out[i].is_finite() { info[0] = i/6; return ERR_RANGE }
+        }
+    }
+    info[0] = n
+    OK
+}
