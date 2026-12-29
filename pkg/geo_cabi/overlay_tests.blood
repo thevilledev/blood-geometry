@@ -1,0 +1,15 @@
+namespace geo_cabi
+
+test "polygon overlay size query and fill leave excess capacity alone" {
+    let p: Vec<f64> = [0.0,0.0,1.0,0.0,0.0,1.0]
+    let r: Vec<u64> = [0,3]
+    let s: Vec<u64> = [0,1]
+    let info: Vec<u64> = Vec.filled(8,0)
+    let xy: Vec<f64> = Vec.filled(7,42.0)
+    let rings: Vec<u64> = Vec.filled(2,42)
+    let polys: Vec<u64> = Vec.filled(2,42)
+    assert c_polygon_overlay(p,r,s,p,r,s,0,mut xy[0..5],mut rings,mut polys,mut info) == ERR_OUTPUT
+    assert info[0] == 6 && info[1] == 2 && info[2] == 2 && xy[0] == 42.0 && rings[0] == 42
+    assert c_polygon_overlay(p,r,s,p,r,s,0,mut xy,mut rings,mut polys,mut info) == OK
+    assert xy[6] == 42.0 && rings[1] == 3 && polys[1] == 1
+}

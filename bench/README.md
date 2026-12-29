@@ -52,3 +52,10 @@ gave these results for batches of 10,000 windows. Times are in milliseconds.
 | 10,000 | 1.66 | 0.75 | 2.58 | 36.0 | 437,472 | 1,614 | 92,920 |
 | 100,000 | 17.25 | 1.37 | 10.85 | 45.6 | 4,373,472 | 16,029 | 208,240 |
 | 1,000,000 | 221.41 | 2.29 | 26.18 | 138.7 | 43,733,472 | 160,318 | 1,362,552 |
+
+## Spatial batch timings
+
+Run `PYTHONPATH=python/src python bench/spatial.py` from the repository root.
+It reports the median of five warm runs, including array preparation.
+The join measurements use the same 10,000 points and 2,500 squares, with
+index construction timed separately for the reusable path.
