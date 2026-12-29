@@ -1,3 +1,5 @@
+import pickle
+
 import numpy as np
 import pytest
 
@@ -97,6 +99,14 @@ def test_empty_mesh_and_single_query_shapes():
     assert result.face.shape == () and result.face == -1
     assert result.barycentric.shape == (3,) and not result.valid
     assert np.isnan(mesh.interpolate([0, 0], [])).all()
+
+
+def test_pickled_mesh_restores_read_only_geometry():
+    mesh = bg.TriMesh2D([[0, 0], [1, 0], [0, 1]], [[0, 1, 2]])
+    restored = pickle.loads(pickle.dumps(mesh))
+    for array in (restored.vertices, restored.triangles, restored.neighbors):
+        assert not array.flags.writeable
+    assert restored.locate([[0.5, 0.5], [1, 1]]).face.tolist() == [0, -1]
 
 
 @pytest.mark.parametrize("value", [np.nan, np.inf, 1e-61, 1e61])

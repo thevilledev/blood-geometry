@@ -93,6 +93,10 @@ class TriMesh2D:
         self._boxes = boxes
         self._links = links
 
+    def __reduce__(self):
+        # Rebuild the index and restore read-only arrays when unpickling.
+        return type(self), (self._vertices, self._triangles)
+
     @property
     def vertices(self) -> NDArray[np.float64]:
         """Read-only projected coordinates in input order."""
