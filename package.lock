@@ -4,7 +4,7 @@ Lock {
       name: "incantation.bvh"
       url: "https://github.com/thevilledev/blood-incantation.git"
       version: "0.1.0"
-      commit: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+      commit: "8a1dce611e00f3658fdd6103222e837729f27e52"
       hash: "blake3:8ecd9c3adbbd27fa842cb128615def18852ce4e6d75057b05042acd22a541192"
       path: "pkg/bvh"
     }
@@ -12,15 +12,15 @@ Lock {
       name: "incantation.geometry"
       url: "https://github.com/thevilledev/blood-incantation.git"
       version: "0.1.0"
-      commit: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
-      hash: "blake3:723451f1561d12c3750046a36b5d38cbd15a7bbac12221c971eb30c6d6187840"
+      commit: "8a1dce611e00f3658fdd6103222e837729f27e52"
+      hash: "blake3:f11d26d1a026620c87059344c672138797d39b4404d0b79712f800bf331370d9"
       path: "pkg/geometry"
     }
     LockedDep {
       name: "incantation.triangulation"
       url: "https://github.com/thevilledev/blood-incantation.git"
       version: "0.1.0"
-      commit: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+      commit: "8a1dce611e00f3658fdd6103222e837729f27e52"
       hash: "blake3:23357b8ba4c702c58a37e8815846975cd6f1262b7c76f371f968b0255cd5ff69"
       path: "pkg/triangulation"
     }

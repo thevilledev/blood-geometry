@@ -56,6 +56,8 @@ success and the position of the problem on failure.
 For ray casts, `info[1]` is 1 when the offending number was in the directions rather than
 the origins.
 For `geo_locate_ring` coordinate errors, `info[1]` is 0 for the ring and 1 for the queries.
+For `geo_simplify_indices`, `info[1]` is 0 for an invalid coordinate and 1 for an invalid
+tolerance. A negative tolerance returns `ERR_RANGE` and a nonfinite one returns `ERR_NOT_FINITE`.
 
 ## Output sizes
 
@@ -65,6 +67,7 @@ Every result has a bound known in advance, so one call is always enough:
 |---|---|
 | Signed area | 1 double |
 | Locations of `m` points | `m` signed bytes |
+| Simplification of an `n`-point line | `n` unsigned 64-bit indices |
 | Hull of `n` points | `n` |
 | Triangles of `n` points (Delaunay or constrained) | `6n` (fewer than `2n` triangles) |
 | Hierarchy over `n` triangles, `m = max(2n - 1, 0)` nodes | `boxes` `6m`, `links` `2m`, `order` `n` |
@@ -83,6 +86,7 @@ The count actually written comes back in `info[0]`.
 | `geo_convex_hull(pts, out, info)` | Hull indices; `info[0]` = count |
 | `geo_signed_area(ring, out, info)` | Signed area, positive for counter-clockwise input. `info[0]` = 1 |
 | `geo_locate_ring(ring, queries, out, info)` | One `int8_t` per point, 0 outside, 1 boundary, 2 inside. `info[0]` = query count |
+| `geo_simplify_indices(pts, tolerance, out, info)` | Increasing `uint64_t` row indices. `info[0]` = number retained. `tolerance` is a finite nonnegative double in coordinate units |
 | `geo_delaunay2d(pts, tris, info)` | `info[0]` = triangles, `info[1]` = duplicates merged |
 | `geo_cdt2d(pts, segs, interior, tris, info)` | As above with segments; `interior` 1 keeps only enclosed triangles |
 | `geo_bvh_build(verts, faces, boxes, links, order, info)` | `info[0]` = nodes used |
