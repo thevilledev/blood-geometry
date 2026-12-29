@@ -18,14 +18,14 @@ from typing import Literal, Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._planes import PlaneFit, fit_plane, point_normals
-
 from . import _native
 from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
 from ._boxes import BoxIndex
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
 
 __version__ = "0.2.0"
+
+from ._planes import PlaneFit, fit_plane, point_normals
 
 __all__ = [
     "BOUNDARY",
