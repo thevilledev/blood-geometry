@@ -211,6 +211,10 @@ Apply, compose and invert 2D and 3D affine matrices, or interpolate rotations wi
 
 Query rays against spheres, ellipsoids, boxes, capsules or planes and measure point-to-segment distances. [API and array layouts](docs/primitives.md)
 
+## Convert local frames and measure geodesics
+
+Use `ecef_to_geodetic`, `enu_to_ecef`, NED conversions and direct or inverse surface geodesics. [API and array layouts](docs/ellipsoid.md)
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

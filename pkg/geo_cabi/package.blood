@@ -8,7 +8,7 @@ Package {
             name: "incantation.geometry"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/geometry"
             }
             caps: []
@@ -17,7 +17,7 @@ Package {
             name: "incantation.triangulation"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/triangulation"
             }
             caps: []
@@ -26,7 +26,7 @@ Package {
             name: "incantation.bvh"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/bvh"
             }
             caps: []
@@ -35,7 +35,7 @@ Package {
             name: "incantation.rtree"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/rtree"
             }
             caps: []
@@ -44,7 +44,7 @@ Package {
             name: "incantation.geodesy"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/geodesy"
             }
             caps: []
@@ -53,7 +53,7 @@ Package {
             name: "incantation.kdtree"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/kdtree"
             }
             caps: []
@@ -62,7 +62,7 @@ Package {
             name: "incantation.spatial_join"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/spatial_join"
             }
             caps: []
@@ -71,7 +71,7 @@ Package {
             name: "incantation.mesh"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/mesh"
             }
             caps: []
@@ -80,7 +80,7 @@ Package {
             name: "incantation.point_cloud"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/point_cloud"
             }
             caps: []
@@ -89,7 +89,7 @@ Package {
             name: "incantation.transform"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/transform"
             }
             caps: []
@@ -98,7 +98,7 @@ Package {
             name: "incantation.geometry3d"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "66280ad47b6c9cb9c3fc62b21736e7205aaf99ab"
+                rev: "d097edf031efd306752be5c15034fa4d51863fbe"
                 path: "pkg/geometry3d"
             }
             caps: []
