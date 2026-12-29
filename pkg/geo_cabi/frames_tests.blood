@@ -20,3 +20,28 @@ test "rotation scratch ABI checks capacity and reports the first packed failure"
     assert info[0] == 2 && out[0] == 1e308 && out[11] == 5.0 && out[12] == -9.0
     assert c_rotating_scratch(1,[],[],0.0,mut out,mut info) == OK && info[0] == 0
 }
+
+test "rotation grid capacity, invalidation and error order" {
+    let states: Vec<f64> = [0.0,-0.0,0.0,1.0,2.0,3.0, 4.0,5.0,6.0,7.0,8.0,9.0]
+    let a: Vec<f64> = [-0.0,1.0]
+    let grid: Vec<f64> = Vec.filled(7,42.0)
+    let out: Vec<f64> = Vec.filled(13,-9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_rotation_grid_scratch(a,mut grid[0..5],mut info) == ERR_OUTPUT
+    assert info[0] == 6 && grid[0] == 42.0
+    assert c_rotation_grid_scratch(a,mut grid,mut info) == OK
+    assert info[0] == 2 && grid[6] == 42.0
+    assert c_rotating_grid_scratch(0,states,a,1.0,grid,mut out,mut info) == ERR_SHAPE
+    let g = grid[0..6]
+    assert c_rotating_grid_scratch(0,states,a,1.0,g,mut out,mut info) == OK
+    assert info[0] == 2 && info[1] == 0 && out[12] == -9.0
+    a[0] = 0.0
+    a[1] = 0.0
+    assert c_rotating_grid_scratch(1,states,a,0.0,g,mut out,mut info) == OK
+    assert info[1] == 1 && out[6] == 4.0 && out[10] == 8.0
+    a[1] = std.f64.NAN
+    assert c_rotating_grid_scratch(1,states,a,0.0,g,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 14
+    assert c_rotation_grid_scratch(a,mut grid,mut info) == ERR_NOT_FINITE
+    assert info[0] == 1
+}
