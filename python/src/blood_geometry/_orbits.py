@@ -3,7 +3,8 @@ from __future__ import annotations
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-from ._batch import evaluate
+from . import _native
+from ._batch import check_result, evaluate
 
 
 def elements_to_state(elements: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
@@ -18,6 +19,25 @@ def state_to_elements(state: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
 
 def propagate_two_body(state: ArrayLike, elapsed: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
     """Sample a nonradial orbit at signed times relative to the input state epoch."""
+    state, elapsed, mu = np.asarray(state), np.asarray(elapsed), np.asarray(mu)
+    # Older ABI 1 libraries selected with BLOOD_GEOMETRY_LIB only support
+    # the packed export. Keep the general broadcasting path for them.
+    if (
+        state.shape == (6,)
+        and mu.ndim == 0
+        and all(a.dtype.kind in "fiu" for a in (state, elapsed, mu))
+        and hasattr(_native.lib, "geo_propagate_two_body_series")
+    ):
+        out = np.empty(elapsed.shape + (6,), dtype=np.float64)
+        code, info = _native.call(
+            "geo_propagate_two_body_series",
+            np.require(state, dtype=np.float64, requirements=["C", "A"]),
+            np.require(elapsed, dtype=np.float64, requirements=["C", "A"]),
+            float(mu),
+            out,
+        )
+        check_result("geo_propagate_two_body", code, info)
+        return out
     return evaluate("geo_propagate_two_body", (6,), (state, (6,)), (elapsed, ()), (mu, ()))
 
 

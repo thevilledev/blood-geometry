@@ -185,7 +185,8 @@ until the call finishes, including when several threads share a mesh.
 Large batches of predicates, BVH queries, triangle location and
 [attribute interpolation](sampling.md#c-interface) use the native worker
 pool. So do rectangle counts and nearest queries, KD-tree neighborhood
-searches and the four [coordinate transforms](maps.md#c-interface).
+searches, the four [coordinate transforms](maps.md#c-interface) and
+[two-body propagation](orbits.md#sampling-one-orbit).
 The pool defaults to the CPU count. Set `BLOOD_THREADS` before importing
 the library to choose a different size. See the [batch benchmarks](../bench/README.md#native-numpy-batches)
 for measurements with one and four workers.

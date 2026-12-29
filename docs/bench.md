@@ -5,15 +5,43 @@
 PyO3 brought the small batches down to 64 ms. For one large batch, the
 difference between the two bindings was under 0.1%.
 
-For large arrays, the strongest opportunities are in how we pack inputs and
-how we evaluate repeated work. The biggest gap was sampling one orbit at
-many times. The most direct string optimization was deferring error labels
-during polygon validation.
+**One orbit, many times.** The optimized propagation path evaluates a
+million states in 195.95 ms on eight workers. Each state matches the
+original output bit for bit in this workload.
 
 [Benchmark code](../bench/compare.py) · [Raw samples and errors](../bench/compare.json) ·
 [Reproduce](#reproduce) · [Triangulation and mesh benchmarks](benchmarks.md)
 
-## Same inputs across frameworks
+## Two-body propagation before and after
+
+These are paired release builds using the same machine and initial state
+as the framework comparison. Both builds receive the same worker setting.
+The old path ran serially at either setting. The new one reuses the initial
+state, avoids materializing a 64 MB packed input and schedules independent
+times across workers. The [Incantation solver](https://github.com/thevilledev/blood-incantation/blob/b2cba8a6822cf97cebb650eb081d1a575f376d23/docs/orbits.md#reusing-an-initial-state)
+skips redundant equation evaluations while preserving rounded midpoints.
+
+| BLOOD_THREADS | Original median | Optimized median | Speedup |
+|---:|---:|---:|---:|
+| 1 | 2,765.62 ms | 1,279.55 ms | 2.16× |
+| 8 | 2,768.40 ms | 195.95 ms | 14.13× |
+
+The [runner](../bench/propagation.py) starts a separate Python process per
+build and worker count. It compares all 6,000,000 double bit patterns to
+one saved baseline after each timed call. [Seven samples per configuration](../bench/propagation.json)
+exclude verification. Results depend on the orbit, CPU and worker count.
+High eccentricities and open conics retain the general root solver.
+
+Run from the repository root after building the current library. Choose
+an unused path for the reference checkout.
+
+```sh
+git worktree add --detach ../geometry-baseline e3d6406
+make -C ../geometry-baseline deps lib
+python bench/propagation.py --baseline ../geometry-baseline --json build/propagation.json
+```
+
+## Same inputs across frameworks at the original revision
 
 Median wall time in **milliseconds**, seven runs after warm-up, one worker
 requested per library. Lower is better. Each row uses the same in-memory
@@ -123,11 +151,6 @@ These are isolated experiments. The package and release wheels are unchanged.
    A shared-matrix export should validate the matrix once, consume contiguous
    points directly, and preserve the existing failure semantics. Measure it
    separately before projecting a speedup.
-
-For the orbit case, test a reusable single-state propagation path in
-Incantation first. Keep support for arbitrary signed times and independent
-states. Compare accuracy near periapsis and across multiple revolutions
-before choosing an interpolation strategy.
 
 ## Reproduce
 

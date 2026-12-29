@@ -24,10 +24,14 @@ def evaluate(symbol, result, *fields):
         rows = np.ascontiguousarray(rows)
     out = np.empty(batch + result, dtype=np.float64)
     code, info = _native.call(symbol, rows, out)
+    check_result(symbol, code, info)
+    return out
+
+
+def check_result(symbol, code, info):
     if code == _native.ERR_NOT_FINITE:
         raise ValueError(f"{symbol} requires finite input at flat index {info[0]}")
     if code == _native.ERR_RANGE:
         raise ValueError(f"{symbol} domain or convergence error at row {info[0]}")
     if code != _native.OK:
         raise _native.unexpected(symbol, code)
-    return out
