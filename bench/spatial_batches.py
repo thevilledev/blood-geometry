@@ -24,7 +24,14 @@ def affine(bg, n):
             yield label, getattr(bg, label), (matrix, points)
 
 
-CASES = {"affine": affine}
+def ray_plane(bg, n):
+    directions = np.random.default_rng(42).normal(size=(n, 3))
+    origin, point = np.array([3., 1., 2.]), np.zeros(3)
+    normal = np.array([1., -2., 4.])
+    yield "ray_plane", bg.ray_plane, (origin, directions, point, normal)
+
+
+CASES = {"affine": affine, "ray-plane": ray_plane}
 
 
 def worker(case, size, repeat, folder):

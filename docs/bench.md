@@ -18,6 +18,8 @@ A single matrix can now transform a million points without packing a
 copy next to each point. For 3D that saves 96 MB of repeated matrix
 values. [Points and vectors](transforms.md#one-matrix-for-many-points-or-vectors)
 use the same input layouts as before.
+[Ray-plane queries](primitives.md#many-rays-from-one-origin-against-one-plane)
+reuse the origin and plane while only directions vary.
 
 Each entry shows median milliseconds for [Geometry 93bc2ea](https://github.com/thevilledev/blood-geometry/commit/93bc2ea9c6af1d5dc29a9f3b4fa2404ee3dd4fa3)
 and the optimized code at the same worker count, followed by their ratio.
@@ -28,6 +30,7 @@ and the optimized code at the same worker count, followed by their ratio.
 | 2D vectors | 23.515 → 2.114 | 11.13× | 23.791 → 1.231 | 19.32× |
 | 3D points | 35.096 → 3.405 | 10.31× | 34.390 → 1.909 | 18.02× |
 | 3D vectors | 33.982 → 3.362 | 10.11× | 34.923 → 1.892 | 18.46× |
+| [Ray-plane](../bench/ray_plane.json) | 39.465 → 2.101 | 18.78× | 39.408 → 0.817 | 48.21× |
 
 The [runner](../bench/spatial_batches.py) uses the seeded float64 inputs
 from the framework comparison on the same M1 Pro and software versions
@@ -45,6 +48,7 @@ git worktree add --detach ../geometry-spatial-base 93bc2ea
 make -C ../geometry-spatial-base deps lib
 make deps lib
 python bench/spatial_batches.py affine --baseline ../geometry-spatial-base --json build/affine.json
+python bench/spatial_batches.py ray-plane --baseline ../geometry-spatial-base --json build/ray_plane.json
 ```
 
 ## Two-body propagation before and after
