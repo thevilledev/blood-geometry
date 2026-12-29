@@ -1,0 +1,191 @@
+/// Row-major point clouds. The caller retains the packed coordinates and
+/// links. Check copied buffers once and keep them unchanged for all queries.
+namespace geo_cabi
+
+pub const ERR_BAD_KDTREE: i32 = -12
+
+@export("geo_kdtree_size")
+pub fn c_kdtree_size(count: u64, dim: u64, mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || dim == 0 { return ERR_SHAPE }
+    let .Some(size) = incantation.kdtree.packed_size(count, dim) else { return ERR_TOO_MANY }
+    info[0] = size.points
+    info[1] = size.links
+    OK
+}
+
+@export("geo_kdtree_build")
+pub fn c_kdtree_build(dim: u64, items: [f64], mut points: [f64], mut links: [u64], mut info: [u64]) -> i32 {
+    if dim == 0 || items.len() % dim != 0 { return ERR_SHAPE }
+    let code = c_kdtree_size(items.len() / dim, dim, mut info)
+    if code != OK { return code }
+    let coords = check_coords(items, mut info)
+    if coords != OK { return coords }
+    if points.len() < info[0] || links.len() < info[1] { return ERR_OUTPUT }
+    if !incantation.kdtree.packed_build(items, dim, mut points[0..info[0]], mut links[0..info[1]]) {
+        return ERR_BAD_KDTREE
+    }
+    OK
+}
+
+@export("geo_kdtree_check")
+pub fn c_kdtree_check(dim: u64, points: [f64], links: [u64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || dim == 0 { return ERR_SHAPE }
+    let code = check_coords(points, mut info)
+    if code != OK { return code }
+    if !incantation.kdtree.packed_valid(dim, points, links) { return ERR_BAD_KDTREE }
+    OK
+}
+
+priv fn kd_inputs(dim: u64, points: [f64], links: [u64], queries: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || dim == 0 || queries.len() % dim != 0 { return ERR_SHAPE }
+    let .Some(size) = incantation.kdtree.packed_size(links.len() / 2, dim) else { return ERR_BAD_KDTREE }
+    if points.len() != size.points || links.len() != size.links { return ERR_BAD_KDTREE }
+    info[1] = 0
+    check_coords(queries, mut info)
+}
+
+priv fn kd_radius(radius: f64, mut info: [u64]) -> i32 {
+    if radius.is_finite() && radius >= 0.0 { return OK }
+    info[0] = 0
+    info[1] = 1
+    if radius.is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
+}
+
+priv struct NearestChunk {
+    priv ids: Vec<u64>
+    priv distances: Vec<f64>
+    priv ok: bool
+}
+
+// Stage chunks before writing either output. A damaged ID or split axis
+// discovered in the last query must leave all preceding rows untouched.
+priv fn kd_nearest_chunk(dim: u64, points: [f64], links: [u64], queries: [f64], width: u64) -> NearestChunk {
+    let n = queries.len() / dim
+    let ids: Vec<u64> = Vec.filled(n * width, 0)
+    let distances: Vec<f64> = Vec.filled(n * width, 0.0)
+    let ok = for i: u64 in 0..n {
+        let start = i * width
+        let query = queries[i * dim..(i + 1) * dim]
+        let result = incantation.kdtree.packed_nearest(dim, points, links, query, width,
+            mut ids[start..start + width], mut distances[start..start + width])
+        if result != .Some(width) { break false }
+    } else { true }
+    NearestChunk { ids: move ids, distances: move distances, ok }
+}
+
+/// Each query gets min(k, n) IDs and squared distances, in distance then ID order.
+@export("geo_kdtree_nearest")
+pub fn c_kdtree_nearest(dim: u64, points: [f64], links: [u64], queries: [f64], k: u64,
+    mut ids: [u64], mut distances: [f64], mut info: [u64]) -> i32 {
+    let code = kd_inputs(dim, points, links, queries, mut info)
+    if code != OK { return code }
+    let m = queries.len() / dim
+    let width = std.num.min(k, links.len() / 2)
+    if width > 0 && m > std.u64.MAX / 8 / width { return ERR_TOO_MANY }
+    info[0] = m * width
+    info[1] = width
+    if ids.len() < info[0] || distances.len() < info[0] { return ERR_OUTPUT }
+    if info[0] == 0 { return OK }
+    let chunks = provide { std.tasks.PoolTasks } {
+        std.tasks.run_workers((m - 1) / QUERY_CHUNK + 1) { index =>
+            let first = index * QUERY_CHUNK
+            let end = first + std.num.min(QUERY_CHUNK, m - first)
+            kd_nearest_chunk(dim, points, links, queries[first * dim..end * dim], width)
+        }
+    }
+    for chunk in chunks {
+        if !chunk.ok { return ERR_BAD_KDTREE }
+    }
+    let at: u64 = 0
+    for chunk in chunks {
+        for j: u64 in 0..chunk.ids.len() {
+            ids[at] = chunk.ids[j]
+            distances[at] = chunk.distances[j]
+            at += 1
+        }
+    }
+    OK
+}
+
+priv fn kd_counts(dim: u64, points: [f64], links: [u64], queries: [f64], radius: f64) -> Option<Vec<u64>> needs { std.tasks.Tasks } {
+    let counts: Vec<u64> = Vec.filled(queries.len() / dim, 0)
+    std.tasks.par_for_chunks_mut(mut counts, QUERY_CHUNK) { index, mut chunk =>
+        for j: u64 in 0..chunk.len() {
+            let at = (index * QUERY_CHUNK + j) * dim
+            let q = queries[at..at + dim]
+            chunk[j] = incantation.kdtree.packed_count(dim, points, links, q, radius) ?? std.u64.MAX
+        }
+    }
+    if counts.contains(std.u64.MAX) { return .None }
+    .Some(move counts)
+}
+
+/// Count each inclusive radius neighborhood. Radii are never squared on input.
+@export("geo_kdtree_count")
+pub fn c_kdtree_count(dim: u64, points: [f64], links: [u64], queries: [f64], radius: f64,
+    mut counts: [u64], mut info: [u64]) -> i32 {
+    let code = kd_inputs(dim, points, links, queries, mut info)
+    if code != OK { return code }
+    let valid = kd_radius(radius, mut info)
+    if valid != OK { return valid }
+    info[0] = queries.len() / dim
+    if counts.len() < info[0] { return ERR_OUTPUT }
+    let result = provide { std.tasks.PoolTasks } { kd_counts(dim, points, links, queries, radius) }
+    let .Some(rows) = result else { return ERR_BAD_KDTREE }
+    for i: u64 in 0..rows.len() { counts[i] = rows[i] }
+    OK
+}
+
+/// Verify all offsets and both capacities before publishing any results.
+@export("geo_kdtree_within")
+pub fn c_kdtree_within(dim: u64, points: [f64], links: [u64], queries: [f64], radius: f64,
+    offsets: [u64], mut ids: [u64], mut distances: [f64], mut info: [u64]) -> i32 {
+    let code = kd_inputs(dim, points, links, queries, mut info)
+    if code != OK { return code }
+    let valid = kd_radius(radius, mut info)
+    if valid != OK { return valid }
+    let m = queries.len() / dim
+    if offsets.len() != m + 1 || offsets[0] != 0 { return ERR_SHAPE }
+    let result = provide { std.tasks.PoolTasks } { kd_counts(dim, points, links, queries, radius) }
+    let .Some(counts) = result else { return ERR_BAD_KDTREE }
+    for i: u64 in 0..m {
+        if offsets[i + 1] < offsets[i] || offsets[i + 1] - offsets[i] != counts[i] {
+            info[0] = i
+            return ERR_SHAPE
+        }
+    }
+    info[0] = offsets[m]
+    if ids.len() < offsets[m] || distances.len() < offsets[m] { return ERR_OUTPUT }
+    for i: u64 in 0..m {
+        if counts[i] == 0 { continue }
+        let q = queries[i * dim..(i + 1) * dim]
+        let start = offsets[i]
+        let end = offsets[i + 1]
+        let written = incantation.kdtree.packed_within(dim, points, links, q, radius,
+            mut ids[start..end], mut distances[start..end])
+        assert written == .Some(counts[i])
+    }
+    OK
+}
+
+/// Cluster labels in input order. Noise is -1. The seed counts toward min_points.
+@export("geo_kdtree_dbscan")
+pub fn c_kdtree_dbscan(dim: u64, points: [f64], links: [u64], radius: f64, min_points: u64,
+    mut labels: [i64], mut info: [u64]) -> i32 {
+    let code = kd_inputs(dim, points, links, [], mut info)
+    if code != OK { return code }
+    if min_points == 0 { return ERR_SHAPE }
+    let valid = kd_radius(radius, mut info)
+    if valid != OK { return valid }
+    info[0] = links.len() / 2
+    if labels.len() < info[0] { return ERR_OUTPUT }
+    let .Some(clusters) = incantation.kdtree.packed_dbscan(dim, points, links, radius, min_points)
+        else { return ERR_BAD_KDTREE }
+    for i: u64 in 0..clusters.len() {
+        labels[i] = match clusters[i] {
+            .Some(id) => id.to_i64()
+            .None => -1
+        }
+    }
+    OK
+}
