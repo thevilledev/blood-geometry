@@ -56,6 +56,9 @@ weights to [interpolate elevations, colors or UVs](docs/sampling.md).
 The interpolation method also works on 3D BVH ray hits.
 
 For boundaries and holes, see the [triangulation notebook](examples/notebooks/02_triangulation.ipynb).
+Use [contour segments](docs/contours.md) to trace elevations across indexed
+triangles or [clipped Voronoi cells](docs/voronoi.md) to measure the area
+closest to each station in a rectangular window.
 
 ## Project, split and clip a track
 

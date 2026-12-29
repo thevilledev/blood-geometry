@@ -95,6 +95,8 @@ See [triangle sampling](sampling.md#c-interface) for face neighbors and batched 
 | `geo_simplify_indices(pts, tolerance, out, info)` | Increasing `uint64_t` row indices. `info[0]` = number retained. `tolerance` is a finite nonnegative double in coordinate units |
 | `geo_delaunay2d(pts, tris, info)` | `info[0]` = triangles, `info[1]` = duplicates merged |
 | `geo_cdt2d(pts, segs, interior, tris, info)` | As above with segments; `interior` 1 keeps only enclosed triangles |
+| [`geo_contour_offsets` and `geo_contour_fill`](contours.md#c-abi) | One range of segments per requested terrain height |
+| [`geo_voronoi_size` and `geo_voronoi_cells`](voronoi.md#c-buffers) | One range of clipped vertices per input site |
 | `geo_bvh_build(verts, faces, boxes, links, order, info)` | `info[0]` = nodes used |
 | `geo_bvh_check(verts, faces, boxes, links, order, info)` | Fully validates a hierarchy that came from elsewhere |
 | `geo_mesh_normals(verts, faces, edge_n, vert_n, info)` | Pseudonormals for signed distance; `info[0]` = closed, `info[1]` = inward |

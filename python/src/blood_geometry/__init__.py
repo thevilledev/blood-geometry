@@ -18,6 +18,8 @@ from typing import Literal, Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._contours import contour_segments
+from ._voronoi import voronoi_cells
 from . import _native
 from ._maps import (
     clip_lines,
@@ -58,6 +60,8 @@ __all__ = [
     "constrained_delaunay",
     "clip_lines",
     "convex_hull",
+    "contour_segments",
+    "voronoi_cells",
     "delaunay",
     "ecef_to_enu",
     "geodetic_to_ecef",

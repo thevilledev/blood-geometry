@@ -1,0 +1,51 @@
+namespace geo_cabi
+
+priv fn voronoi_inputs(points: [f64], bounds: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || bounds.len() != 4 { return ERR_SHAPE }
+    info[1] = 0
+    let p = check_points2(points, mut info)
+    if p != OK { return p }
+    let b = check_coords(bounds, mut info)
+    if b != OK {
+        info[1] = 1
+        return b
+    }
+    if bounds[0] >= bounds[2] || bounds[1] >= bounds[3] {
+        info[0] = 0
+        return ERR_BOUNDS
+    }
+    OK
+}
+
+priv fn clipped_cells(points: [f64], bounds: [f64]) -> Option<incantation.triangulation.VoronoiCells> {
+    let box = incantation.triangulation.Box2 {
+        lo: incantation.triangulation.Point2 { x: bounds[0], y: bounds[1] }
+        hi: incantation.triangulation.Point2 { x: bounds[2], y: bounds[3] }
+    }
+    incantation.triangulation.voronoi_cells(points, box)
+}
+
+/// The lengths needed by geo_voronoi_cells, in u64 offsets and f64 scalars.
+@export("geo_voronoi_size")
+pub fn c_voronoi_size(points: [f64], bounds: [f64], mut info: [u64]) -> i32 {
+    let code = voronoi_inputs(points, bounds, mut info)
+    if code != OK { return code }
+    let .Some(cells) = clipped_cells(points, bounds) else { return ERR_BOUNDS }
+    info[0] = cells.offsets.len()
+    info[1] = cells.vertices.len()
+    OK
+}
+
+/// Fill one span per input site. Offsets count vertices, not coordinate scalars.
+@export("geo_voronoi_cells")
+pub fn c_voronoi_cells(points: [f64], bounds: [f64], mut offsets: [u64], mut vertices: [f64], mut info: [u64]) -> i32 {
+    let code = voronoi_inputs(points, bounds, mut info)
+    if code != OK { return code }
+    let .Some(cells) = clipped_cells(points, bounds) else { return ERR_BOUNDS }
+    info[0] = cells.offsets.len()
+    info[1] = cells.vertices.len()
+    if offsets.len() < info[0] || vertices.len() < info[1] { return ERR_OUTPUT }
+    for i: u64 in 0..cells.offsets.len() { offsets[i] = cells.offsets[i] }
+    for i: u64 in 0..cells.vertices.len() { vertices[i] = cells.vertices[i] }
+    OK
+}

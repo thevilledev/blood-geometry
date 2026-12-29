@@ -1,0 +1,47 @@
+namespace geo_cabi
+
+test "contour offsets and fill check every output span before writing" {
+    let v: Vec<f64> = [0.0, 0.0, 2.0, 0.0, 0.0, 2.0]
+    let faces: Vec<u32> = [0, 1, 2]
+    let z: Vec<f64> = [0.0, 1.0, 2.0]
+    let levels: Vec<f64> = [1.0, 3.0]
+    let offsets: Vec<u64> = Vec.filled(3, 99)
+    let out: Vec<f64> = Vec.filled(5, 99.0)
+    let i = info()
+    assert c_contour_offsets(v, faces, z, levels, mut offsets[0..2], mut i) == ERR_OUTPUT
+    assert i[0] == 3 && offsets[0] == 99
+    assert c_contour_offsets(v, faces, z, levels, mut offsets, mut i) == OK
+    assert offsets == [0u64, 1u64, 1u64] && i[0] == 1
+    assert c_contour_fill(v, faces, z, levels, offsets, mut out[0..3], mut i) == ERR_OUTPUT
+    assert i[0] == 4
+    assert c_contour_fill(v, faces, z, levels, [0, 0, 1], mut out, mut i) == ERR_CONTOUR
+    assert c_contour_fill(v, faces, z, levels, [0, 1, 0], mut out, mut i) == ERR_SHAPE
+    assert c_contour_fill(v, faces, z, levels, [0, 1, std.u64.MAX], mut out, mut i) == ERR_SHAPE
+    assert c_contour_fill(v, faces, z, levels, [1, 1, 1], mut out, mut i) == ERR_SHAPE
+    assert c_contour_fill(v, faces, z, levels, [], mut out, mut i) == ERR_SHAPE
+    for x in out { assert x == 99.0 }
+    assert c_contour_fill(v, faces, z, levels, offsets, mut out, mut i) == OK
+    assert out == [2.0f64, 0.0f64, 0.0f64, 1.0f64, 99.0f64]
+}
+
+test "contour validation identifies invalid arrays before allocating output" {
+    let v: Vec<f64> = [0.0, 0.0, 2.0, 0.0, 0.0, 2.0]
+    let faces: Vec<u32> = [0, 1, 2]
+    let z: Vec<f64> = [0.0, 1.0, 2.0]
+    let offsets: Vec<u64> = [99, 99]
+    let i = info()
+    assert c_contour_offsets(v, faces, z, [1.0], mut offsets, mut i[0..1]) == ERR_SHAPE
+    assert c_contour_offsets(v, faces[0..2], z, [1.0], mut offsets, mut i) == ERR_SHAPE
+    assert c_contour_offsets(v, faces, z[0..2], [1.0], mut offsets, mut i) == ERR_SHAPE
+    assert c_contour_offsets(v, [0, 1, 3], z, [1.0], mut offsets, mut i) == ERR_INDEX && i[0] == 2
+    assert c_contour_offsets(v, [0, 1, 1], z, [1.0], mut offsets, mut i) == ERR_CONTOUR
+    assert c_contour_offsets(v, faces, z, [std.f64.NAN], mut offsets, mut i) == ERR_NOT_FINITE
+    assert i[0] == 0 && i[1] == 2
+    z[2] = std.f64.INFINITY
+    assert c_contour_offsets(v, faces, z, [1.0], mut offsets, mut i) == ERR_NOT_FINITE
+    assert i[0] == 2 && i[1] == 1
+    v[3] = 1e-70
+    assert c_contour_offsets(v, faces, z, [1.0], mut offsets, mut i) == ERR_RANGE
+    assert i[0] == 3 && i[1] == 0
+    assert offsets == [99u64, 99u64]
+}
