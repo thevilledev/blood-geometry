@@ -93,7 +93,7 @@ def transforms(run, n):
             "Geometry": lambda: transform(matrix, points),
             "NumPy": lambda: affine(matrix, points),
         })
-    # Separate the packing cost from the native call for the same 3D case.
+    # Compare shared input with the original prepacked call on the same 3D case.
     # This alternative only works if *both* the points and matrix are reused.
     packed = np.concatenate((np.broadcast_to(matrix.ravel(), (n, 12)), points), axis=1)
 
@@ -104,7 +104,7 @@ def transforms(run, n):
             raise RuntimeError(code)
         return out
 
-    run.compare("3D packing", n, {"Full call": lambda: bg.transform_points3d(matrix, points),
+    run.compare("3D packing", n, {"Shared matrix": lambda: bg.transform_points3d(matrix, points),
                                  "Prepacked": prepacked}, atol=0, rtol=0)
 
 

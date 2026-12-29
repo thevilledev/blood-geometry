@@ -6,7 +6,7 @@ import numpy as np
 from . import _native
 
 
-def evaluate(symbol, result, *fields):
+def evaluate(symbol, result, *fields, shared=None):
     shapes, arrays = [], []
     for value, tail in fields:
         a = np.asarray(value)
@@ -15,6 +15,13 @@ def evaluate(symbol, result, *fields):
             raise ValueError(f"{symbol} expects real values with trailing shape {tail}")
         shapes.append(a.shape[:rank])
         arrays.append(a.reshape(a.shape[:rank] + (int(np.prod(tail)),)))
+    # A shared export varies only the second field. Preserve the packed
+    # fallback for general broadcasting and earlier ABI 1 libraries.
+    if shared and not shapes[0] and not any(shapes[2:]) and hasattr(_native.lib, shared):
+        inputs = [np.require(a, dtype=np.float64, requirements=["C", "A"]) for a in arrays]
+        out = np.empty(shapes[1] + result, dtype=np.float64)
+        check_result(symbol, *_native.call(shared, *inputs, out))
+        return out
     batch = np.broadcast_shapes(*shapes)
     if len(arrays) == 1:
         rows = np.require(arrays[0], dtype=np.float64, requirements=["C", "A"])

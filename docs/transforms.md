@@ -39,3 +39,17 @@ order. See [the batch conventions](transforms.md#batch-conventions).
 | `inverse3d` | matrix 3x4 | 3x4 | `geo_inverse3d` |
 | `quaternion_matrix` | quaternion 4 | 3x3 | `geo_quaternion_matrix` |
 | `slerp` | start 4, end 4, fraction scalar | 4 | `geo_slerp` |
+
+## One matrix for many points or vectors
+
+Pass a single matrix of shape `(2, 3)` or `(3, 4)` to use the shared
+path. Python preserves the leading axes of the points or vectors. Batched
+matrices and older native libraries use the packed exports above.
+
+C callers can use `geo_transform_points_shared(matrix, src, out, info)`
+and `geo_transform_vectors_shared(matrix, src, out, info)`. Pass each
+buffer as a pointer and element count. A row-major matrix of 6 or 12
+doubles selects pairs or triples in `src` and `out`. Vectors ignore the
+translation. The same [batch conventions](#batch-conventions) apply,
+including validation of the translation. A nonfinite index refers to
+the equivalent packed rows. The caller's output is untouched on error.

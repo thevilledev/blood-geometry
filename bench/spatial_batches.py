@@ -1,0 +1,102 @@
+"""Measure equal spatial workloads in separate builds and check every output bit."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+from pathlib import Path
+from statistics import median
+import subprocess
+import sys
+import tempfile
+from time import perf_counter_ns
+
+import numpy as np
+
+
+def affine(bg, n):
+    rng = np.random.default_rng(42)
+    for d in (2, 3):
+        matrix = rng.normal(size=(d, d + 1))
+        points = rng.normal(size=(n, d))
+        for kind in ("points", "vectors"):
+            label = f"transform_{kind}{d}d"
+            yield label, getattr(bg, label), (matrix, points)
+
+
+CASES = {"affine": affine}
+
+
+def worker(case, size, repeat, folder):
+    import blood_geometry as bg
+
+    timings = {}
+    for name, fn, args in CASES[case](bg, size):
+        first = fn(*args)
+        path = folder / (name + ".npy")
+        if not path.exists():
+            np.save(path, first)
+        expected = np.load(path, mmap_mode="r")
+
+        def verify(result):
+            if result.dtype != expected.dtype or result.shape != expected.shape:
+                raise ValueError(f"{name} returned a different dtype or shape")
+            np.testing.assert_array_equal(result.view(np.uint8), expected.view(np.uint8))
+
+        verify(first)
+        del first
+        samples = []
+        for _ in range(repeat):
+            start = perf_counter_ns()
+            result = fn(*args)
+            samples.append((perf_counter_ns() - start) / 1e6)
+            verify(result)
+            del result
+        timings[name] = samples
+    print(json.dumps(timings))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("case", choices=CASES)
+    parser.add_argument("--baseline", type=Path, help="checkout of the original release build")
+    parser.add_argument("--threads", type=int, nargs="+", default=[1, 8])
+    parser.add_argument("--size", type=int, default=1_000_000)
+    parser.add_argument("--repeat", type=int, default=7)
+    parser.add_argument("--json", type=Path)
+    parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
+    args = parser.parse_args()
+    if args.worker:
+        worker(args.case, args.size, args.repeat, args.worker)
+        return
+    if not args.baseline or min(args.size, args.repeat, *args.threads) < 1:
+        parser.error("provide a baseline checkout and positive sizes, repetitions and threads")
+
+    script = Path(__file__).resolve()
+    builds = {"baseline": args.baseline.resolve(), "optimized": script.parents[1]}
+    results = []
+    with tempfile.TemporaryDirectory() as tmp:
+        for count in args.threads:
+            times = {}
+            for name, root in builds.items():
+                source = root / "python/src"
+                if not (source / "blood_geometry" / "_lib").is_dir():
+                    parser.error(f"build the native library with make lib in {root}")
+                env = dict(os.environ, PYTHONPATH=str(source), BLOOD_THREADS=str(count))
+                env.pop("BLOOD_GEOMETRY_LIB", None)
+                raw = subprocess.check_output([
+                    sys.executable, str(script), args.case, "--worker", tmp,
+                    "--size", str(args.size), "--repeat", str(args.repeat),
+                ], env=env, text=True, cwd=root)
+                times[name] = json.loads(raw)
+            for op, samples in times["baseline"].items():
+                old, new = median(samples), median(times["optimized"][op])
+                print(f"{op} BLOOD_THREADS={count}, {old:.3f} -> {new:.3f} ms, "
+                      f"{old/new:.2f}x, bitwise identical", flush=True)
+            results.append({"threads": count, "ms": times})
+    if args.json:
+        args.json.write_text(json.dumps({"rows": args.size, "runs": results}, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    main()
