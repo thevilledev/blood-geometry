@@ -14,7 +14,9 @@ tools/                   install-blood.sh, check_wheel_tag.py
 ```
 
 The [Incantation](https://github.com/thevilledev/blood-incantation) packages
-`incantation.geometry`, `incantation.rtree`, `incantation.triangulation` and `incantation.bvh` provide the geometry algorithms.
+provide the reusable algorithms. The C package pins `geometry`, `triangulation`,
+`rtree`, `kdtree`, `spatial_join`, `geodesy`, `bvh`, `mesh` and `point_cloud`
+at a single revision. The lockfile also records transitive dependencies.
 `geo_cabi` validates arrays, splits parallel work into batches and exports the C functions.
 
 To upgrade the core, set the same Incantation commit in all dependencies in
