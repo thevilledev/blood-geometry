@@ -219,6 +219,10 @@ Use `ecef_to_geodetic`, `enu_to_ecef`, NED conversions and direct or inverse sur
 
 Use linear or Hermite interpolation, fit a natural cubic spline or find a bracketed polynomial root. [API and array layouts](docs/numerics.md)
 
+## Compare moving objects
+
+[Sample tracks and find encounters](docs/tracks.md) between recorded timestamps, even on different time grids.
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

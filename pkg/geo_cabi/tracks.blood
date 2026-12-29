@@ -1,0 +1,35 @@
+namespace geo_cabi
+
+priv fn track_result(values: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    info[0] = values.len()
+    if out.len() < values.len() { return ERR_OUTPUT }
+    for i: u64 in 0..values.len() { out[i] = values[i] }
+    OK
+}
+
+@export("geo_resample_track")
+pub fn c_resample_track(t: [f64], p: [f64], dim: u32, queries: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let .Some(v) = incantation.trajectory.resample(t,p,dim.to_u64(),queries) else { return ERR_RANGE }
+    track_result(v,mut out,mut info)
+}
+
+@export("geo_track_derivatives")
+pub fn c_track_derivatives(t: [f64], p: [f64], dim: u32, mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let .Some(v) = incantation.trajectory.derivatives(t,p,dim.to_u64()) else { return ERR_RANGE }
+    track_result(v,mut out,mut info)
+}
+
+@export("geo_encounters")
+pub fn c_encounters(t: [f64], p: [f64], s: [f64], q: [f64], dim: u32, radius: f64,
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let .Some(hit) = incantation.trajectory.encounters(t,p,s,q,dim.to_u64(),radius) else { return ERR_RANGE }
+    info[0] = 2+hit.intervals.len()
+    if out.len() < info[0] { return ERR_OUTPUT }
+    out[0] = hit.time
+    out[1] = hit.distance
+    for i: u64 in 0..hit.intervals.len() { out[2+i] = hit.intervals[i] }
+    OK
+}
