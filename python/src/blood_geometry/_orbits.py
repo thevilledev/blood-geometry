@@ -51,11 +51,32 @@ def rtn_matrix(state: ArrayLike) -> NDArray[np.float64]:
     return evaluate("geo_rtn_matrix", (3, 3), (state, (6,)))
 
 
+def _rotate(state, angle, rate, inverse):
+    symbol = "geo_fixed_to_inertial" if inverse else "geo_inertial_to_fixed"
+    state, angle, rate = np.asarray(state), np.asarray(angle), np.asarray(rate)
+    if (
+        state.shape == angle.shape + (6,)
+        and rate.ndim == 0
+        and all(a.dtype.kind in "fiu" for a in (state, angle, rate))
+        and hasattr(_native.lib, "geo_rotating_scratch")
+    ):
+        out = np.empty(state.shape, dtype=np.float64)
+        code, info = _native.call(
+            "geo_rotating_scratch", int(inverse),
+            np.require(state, dtype=np.float64, requirements=["C", "A"]),
+            np.require(angle, dtype=np.float64, requirements=["C", "A"]),
+            float(rate), out,
+        )
+        check_result(symbol, code, info)
+        return out
+    return evaluate(symbol, (6,), (state, (6,)), (angle, ()), (rate, ()))
+
+
 def inertial_to_fixed(state: ArrayLike, angle: ArrayLike, rate: ArrayLike) -> NDArray[np.float64]:
     """Transform states for rotation around +Z at the supplied angle and rate in radians."""
-    return evaluate("geo_inertial_to_fixed", (6,), (state, (6,)), (angle, ()), (rate, ()))
+    return _rotate(state, angle, rate, False)
 
 
 def fixed_to_inertial(state: ArrayLike, angle: ArrayLike, rate: ArrayLike) -> NDArray[np.float64]:
     """Transform states for rotation around +Z at the supplied angle and rate in radians."""
-    return evaluate("geo_fixed_to_inertial", (6,), (state, (6,)), (angle, ()), (rate, ()))
+    return _rotate(state, angle, rate, True)

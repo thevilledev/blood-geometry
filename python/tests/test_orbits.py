@@ -62,3 +62,35 @@ def test_orbit_batch_preserves_error_positions():
         bg.propagate_two_body(state, times, 4)
     with pytest.raises(ValueError, match="at row 301$"):
         bg.propagate_two_body(state, times, np.full(len(times), 4))
+
+
+@pytest.mark.parametrize("rotate", [bg.inertial_to_fixed, bg.fixed_to_inertial])
+def test_paired_frames_match_packed(rotate):
+    rng = np.random.default_rng(42)
+    state = rng.normal(size=(8195, 6)).astype(">f8")[:, ::-1]
+    angles = rng.uniform(-0.78, 0.78, size=len(state))
+    angles[-3:] = [np.pi/4, -1e90, -0.0]
+    state[0] = -0.0
+    angles[0] = 0.0
+    for a in (state, angles):
+        a.setflags(write=False)
+    for rate in (0., -.012):
+        expected = rotate(state, angles, np.full(len(angles), rate))
+        actual = rotate(state, angles, rate)
+        np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    assert rotate(state[:0], angles[:0], 1.).shape == (0, 6)
+    assert rotate(state[0], 0., 1.).shape == (6,)
+
+
+def test_paired_frame_error_order():
+    state = np.ones((8195, 6))
+    state[4097, 0] = 1e308
+    angles = np.zeros(len(state))
+    angles[8192] = np.inf
+    with pytest.raises(ValueError, match="flat index 7$"):
+        bg.inertial_to_fixed(state, angles, np.nan)
+    with pytest.raises(ValueError, match=f"flat index {8192*8+6}$"):
+        bg.inertial_to_fixed(state, angles, 2.)
+    angles[8192] = 0.
+    with pytest.raises(ValueError, match="at row 4097$"):
+        bg.inertial_to_fixed(state, angles, 2.)
