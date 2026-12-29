@@ -227,6 +227,10 @@ Use linear or Hermite interpolation, fit a natural cubic spline or find a bracke
 
 Use `propagate_two_body(state, elapsed, mu)` with a vector of time offsets to sample an orbit. [API and array layouts](docs/orbits.md)
 
+## Measure visibility and coverage
+
+Use `sensor_footprint` for circular sensors and `visibility_windows` for sampled elevation thresholds. [API and array layouts](docs/visibility.md)
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

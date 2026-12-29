@@ -1,0 +1,73 @@
+namespace geo_cabi
+
+/// Return a visibility mask for segments against a centred ellipsoid.
+@export("geo_line_of_sight")
+pub fn c_line_of_sight(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 9, 1, mut out, mut info) { r, mut y =>
+        clear_segment(r,mut y)
+    }
+}
+
+/// Return azimuth and elevation in degrees, then slant range in metres.
+@export("geo_look_angles")
+pub fn c_look_angles(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 3, mut out, mut info) { r, mut y =>
+        look_from_station(r,mut y)
+    }
+}
+
+/// Return the first forward surface point or three NaNs.
+@export("geo_ground_intercept")
+pub fn c_ground_intercept(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 9, 3, mut out, mut info) { r, mut y =>
+        ground_hit(r,mut y)
+    }
+}
+
+/// Intersect the circular cone boundary at a clock angle in radians.
+@export("geo_footprint_boundary")
+pub fn c_footprint_boundary(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 11, 3, mut out, mut info) { r, mut y =>
+        rim_point(r,mut y)
+    }
+}
+
+priv fn clear_segment(r: [f64], mut y: [f64]) -> bool {
+    let .Some(clear) = incantation.visibility.visible(triple(r),triple(r[3..]),triple(r[6..]))
+        else { return false }
+    y[0] = if clear { 1.0 } else { 0.0 }
+    true
+}
+
+priv fn look_from_station(r: [f64], mut y: [f64]) -> bool {
+    let .Some(frame) = incantation.geodesy.Frame.on_ellipsoid(lon_lat(r),r[2],r[6],r[7])
+        else { return false }
+    let .Some((az,el,d)) = incantation.visibility.look(frame,geo_xyz(r[3..])) else { return false }
+    y[0] = az
+    y[1] = el
+    y[2] = d
+    true
+}
+
+priv fn ground_hit(r: [f64], mut y: [f64]) -> bool {
+    if r[6] <= 0.0 || r[7] <= 0.0 || r[8] <= 0.0 { return false }
+    if incantation.visibility.intercept(triple(r),triple(r[3..]),triple(r[6..])) is .Some(p) {
+        p.write(mut y)
+    } else { for i: u64 in 0..3 { y[i] = std.f64.NAN } }
+    true
+}
+
+priv fn rim_point(r: [f64], mut y: [f64]) -> bool {
+    let .Some(p) = incantation.visibility.boundary(triple(r),triple(r[3..]),triple(r[6..]),r[9],r[10])
+        else { return false }
+    p.write(mut y)
+    true
+}
+
+@export("geo_visibility_windows")
+pub fn c_visibility_windows(times: [f64], values: [f64], threshold: f64,
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || times.len() != values.len() { return ERR_SHAPE }
+    let .Some(w) = incantation.visibility.windows(times,values,threshold) else { return ERR_RANGE }
+    track_result(w,mut out,mut info)
+}

@@ -104,7 +104,22 @@ from ._orbits import (
     fixed_to_inertial,
 )
 
+from ._visibility import (
+    line_of_sight,
+    look_angles,
+    ground_intercept,
+    footprint_boundary,
+    sensor_footprint,
+    visibility_windows,
+)
+
 __all__ = [
+    "line_of_sight",
+    "look_angles",
+    "ground_intercept",
+    "footprint_boundary",
+    "sensor_footprint",
+    "visibility_windows",
     "elements_to_state",
     "state_to_elements",
     "propagate_two_body",
