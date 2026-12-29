@@ -1,0 +1,64 @@
+namespace geo_cabi
+
+/// Convert p, e, inclination, node, periapsis argument and true anomaly to Cartesian state.
+@export("geo_elements_to_state")
+pub fn c_elements_to_state(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 7, 6, mut out, mut info) { r, mut y =>
+        incantation.orbit.state(r[0..6],r[6],mut y)
+    }
+}
+
+/// Return semi-latus rectum, eccentricity and four angles in radians.
+@export("geo_state_to_elements")
+pub fn c_state_to_elements(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 7, 6, mut out, mut info) { r, mut y =>
+        incantation.orbit.elements(r[0..6],r[6],mut y)
+    }
+}
+
+/// Sample a nonradial orbit at signed times relative to the input state epoch.
+@export("geo_propagate_two_body")
+pub fn c_propagate_two_body(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 6, mut out, mut info) { r, mut y =>
+        incantation.orbit.propagate(r[0..6],r[6],r[7],mut y)
+    }
+}
+
+/// Return periapsis and apoapsis distances, with infinity for open orbits.
+@export("geo_orbital_apsides")
+pub fn c_orbital_apsides(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 2, 2, mut out, mut info) { r, mut y =>
+        apsis_pair(r,mut y)
+    }
+}
+
+/// Return the inertial to radial, transverse, normal rotation.
+@export("geo_rtn_matrix")
+pub fn c_rtn_matrix(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 6, 9, mut out, mut info) { r, mut y =>
+        incantation.orbit.rtn(r,mut y)
+    }
+}
+
+/// Transform states for rotation around +Z at the supplied angle and rate in radians.
+@export("geo_inertial_to_fixed")
+pub fn c_inertial_to_fixed(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 6, mut out, mut info) { r, mut y =>
+        incantation.orbit.rotating(r[0..6],r[6],r[7],false,mut y)
+    }
+}
+
+/// Transform states for rotation around +Z at the supplied angle and rate in radians.
+@export("geo_fixed_to_inertial")
+pub fn c_fixed_to_inertial(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 6, mut out, mut info) { r, mut y =>
+        incantation.orbit.rotating(r[0..6],r[6],r[7],true,mut y)
+    }
+}
+
+priv fn apsis_pair(r: [f64], mut y: [f64]) -> bool {
+    let .Some((a,b)) = incantation.orbit.apsides(r[0],r[1]) else { return false }
+    y[0] = a
+    y[1] = b
+    true
+}

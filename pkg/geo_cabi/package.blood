@@ -8,7 +8,7 @@ Package {
             name: "incantation.geometry"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/geometry"
             }
             caps: []
@@ -17,7 +17,7 @@ Package {
             name: "incantation.triangulation"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/triangulation"
             }
             caps: []
@@ -26,7 +26,7 @@ Package {
             name: "incantation.bvh"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/bvh"
             }
             caps: []
@@ -35,7 +35,7 @@ Package {
             name: "incantation.rtree"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/rtree"
             }
             caps: []
@@ -44,7 +44,7 @@ Package {
             name: "incantation.geodesy"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/geodesy"
             }
             caps: []
@@ -53,7 +53,7 @@ Package {
             name: "incantation.kdtree"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/kdtree"
             }
             caps: []
@@ -62,7 +62,7 @@ Package {
             name: "incantation.spatial_join"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/spatial_join"
             }
             caps: []
@@ -71,7 +71,7 @@ Package {
             name: "incantation.mesh"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/mesh"
             }
             caps: []
@@ -80,7 +80,7 @@ Package {
             name: "incantation.point_cloud"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/point_cloud"
             }
             caps: []
@@ -89,7 +89,7 @@ Package {
             name: "incantation.transform"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/transform"
             }
             caps: []
@@ -98,7 +98,7 @@ Package {
             name: "incantation.geometry3d"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/geometry3d"
             }
             caps: []
@@ -107,7 +107,7 @@ Package {
             name: "incantation.interpolation"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/interpolation"
             }
             caps: []
@@ -116,7 +116,7 @@ Package {
             name: "incantation.roots"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/roots"
             }
             caps: []
@@ -125,8 +125,17 @@ Package {
             name: "incantation.trajectory"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "b59914c5cf2b5565ef20461598b9366368afc54c"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
                 path: "pkg/trajectory"
+            }
+            caps: []
+        }
+        Dep {
+            name: "incantation.orbit"
+            source: .Git {
+                url: "https://github.com/thevilledev/blood-incantation.git"
+                rev: "f1699e26602bc288b5b537dec7ce66640a026a27"
+                path: "pkg/orbit"
             }
             caps: []
         }

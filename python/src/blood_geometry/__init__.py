@@ -94,7 +94,24 @@ from ._tracks import (
     encounter_intervals,
 )
 
+from ._orbits import (
+    elements_to_state,
+    state_to_elements,
+    propagate_two_body,
+    orbital_apsides,
+    rtn_matrix,
+    inertial_to_fixed,
+    fixed_to_inertial,
+)
+
 __all__ = [
+    "elements_to_state",
+    "state_to_elements",
+    "propagate_two_body",
+    "orbital_apsides",
+    "rtn_matrix",
+    "inertial_to_fixed",
+    "fixed_to_inertial",
     "resample_track",
     "track_derivatives",
     "closest_approach",
