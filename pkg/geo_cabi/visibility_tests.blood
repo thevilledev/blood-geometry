@@ -1,0 +1,24 @@
+namespace geo_cabi
+
+test "shared visibility validates before writing bytes and keeps the packed error order" {
+    let a: Vec<f64> = [-2.0,1.0,0.0]
+    let axes: Vec<f64> = [1.0,1.0,1.0]
+    let b: Vec<f64> = [2.0,1.0,0.0, 2.0,std.f64.NAN,0.0]
+    let mask: Vec<u8> = Vec.filled(3,9)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_line_of_sight_shared(a,b,axes,mut mask[0..1],mut info) == ERR_OUTPUT
+    assert info[0] == 2
+    axes[0] = 0.0
+    assert c_line_of_sight_shared(a,b,axes,mut mask,mut info) == ERR_NOT_FINITE
+    assert info[0] == 13
+    b[4] = 0.0
+    assert c_line_of_sight_shared(a,b,axes,mut mask,mut info) == ERR_RANGE
+    assert info[0] == 0
+    for v in mask { assert v == 9 }
+    axes[0] = 1.0
+    assert c_line_of_sight_shared(a,b,axes,mut mask,mut info) == OK
+    assert info[0] == 2 && mask[0] == 1 && mask[1] == 0 && mask[2] == 9
+    assert c_line_of_sight_shared(a,b[0..5],axes,mut mask,mut info) == ERR_SHAPE
+    assert c_line_of_sight_shared(a,b,axes,mut mask,mut info[0..7]) == ERR_SHAPE
+    assert c_line_of_sight_shared(a,[],axes,mut mask,mut info) == OK && info[0] == 0
+}

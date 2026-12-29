@@ -5,6 +5,11 @@
 PyO3 brought the small batches down to 64 ms. For one large batch, the
 difference between the two bindings was under 0.1%.
 
+**Shared spatial inputs.** On a million rows, [affine transforms,
+ray-plane intersections and line of sight](#shared-spatial-inputs)
+ran 10.11–20.69× faster on one worker and 18.02–100.10× faster on eight
+than the previous Geometry build. Every output byte matched.
+
 **One orbit, many times.** The optimized propagation path evaluates a
 million states in 195.95 ms on eight workers. Each state matches the
 original output bit for bit in this workload.
@@ -20,6 +25,9 @@ values. [Points and vectors](transforms.md#one-matrix-for-many-points-or-vectors
 use the same input layouts as before.
 [Ray-plane queries](primitives.md#many-rays-from-one-origin-against-one-plane)
 reuse the origin and plane while only directions vary.
+[Visibility queries](visibility.md#one-observer-and-many-targets) reuse
+the observer and ellipsoid and write one byte per target. Near tangency,
+the kernel uses the original closest-point calculation.
 
 Each entry shows median milliseconds for [Geometry 93bc2ea](https://github.com/thevilledev/blood-geometry/commit/93bc2ea9c6af1d5dc29a9f3b4fa2404ee3dd4fa3)
 and the optimized code at the same worker count, followed by their ratio.
@@ -31,6 +39,7 @@ and the optimized code at the same worker count, followed by their ratio.
 | 3D points | 35.096 → 3.405 | 10.31× | 34.390 → 1.909 | 18.02× |
 | 3D vectors | 33.982 → 3.362 | 10.11× | 34.923 → 1.892 | 18.46× |
 | [Ray-plane](../bench/ray_plane.json) | 39.465 → 2.101 | 18.78× | 39.408 → 0.817 | 48.21× |
+| [Line of sight](../bench/visibility.json) | 83.168 → 4.020 | 20.69× | 83.390 → 0.833 | 100.10× |
 
 The [runner](../bench/spatial_batches.py) uses the seeded float64 inputs
 from the framework comparison on the same M1 Pro and software versions
@@ -40,6 +49,9 @@ timed calls. Output allocation is included. After each call the runner
 checks shape, dtype and every output byte against the first baseline
 result outside the timer. All matched. These measurements cover shared
 operands. Per-row operands still use the general broadcast path.
+The old kernels processed rows serially at either worker count.
+Performance depends on the CPU and data, especially the fraction of
+visibility queries close to tangency.
 
 Build both release libraries before running the comparisons.
 
@@ -49,6 +61,36 @@ make -C ../geometry-spatial-base deps lib
 make deps lib
 python bench/spatial_batches.py affine --baseline ../geometry-spatial-base --json build/affine.json
 python bench/spatial_batches.py ray-plane --baseline ../geometry-spatial-base --json build/ray_plane.json
+python bench/spatial_batches.py visibility --baseline ../geometry-spatial-base --json build/visibility.json
+```
+
+### Shared inputs compared with NumPy
+
+This separate run alternates Geometry and NumPy on the same million
+rows with one worker requested for each. The [raw samples and errors](../bench/shared_numpy.json)
+include seven calls per method. The comparison checks the full mask
+exactly and the floating results with absolute tolerance 1e-10 and
+relative tolerance 1e-12, including the locations of NaNs. NumPy uses
+matrix multiplication for vectors, adds translation for points, and
+uses the formulas described [below](#where-the-work-differs). The
+largest absolute difference from NumPy was 1.78e-15 for transforms.
+Ray parameters and visibility masks agreed. The recorded revision ends
+in `-dirty` because this run used the ray-plane merge plus the visibility
+changes committed with these samples.
+
+| Workload | Geometry (ms) | NumPy (ms) | Faster here |
+|---|---:|---:|---|
+| 2D affine | 2.010 | 7.859 | Geometry 3.91× |
+| 2D vectors | 2.000 | 7.413 | Geometry 3.71× |
+| 3D affine | 3.301 | 8.315 | Geometry 2.52× |
+| 3D vectors | 3.300 | 7.640 | Geometry 2.31× |
+| Ray-plane | 2.027 | 5.600 | Geometry 2.76× |
+| Ellipsoid visibility | 4.011 | 13.985 | Geometry 3.49× |
+
+To repeat with the [framework dependencies](#reproduce) installed, run
+
+```sh
+PYTHONPATH=python/src python bench/compare.py --shared-only --json build/shared_numpy.json
 ```
 
 ## Two-body propagation before and after

@@ -71,3 +71,45 @@ pub fn c_visibility_windows(times: [f64], values: [f64], threshold: f64,
     let .Some(w) = incantation.visibility.windows(times,values,threshold) else { return ERR_RANGE }
     track_result(w,mut out,mut info)
 }
+
+/// Shared observer and axes. Produce one byte per target, with no float mask.
+@export("geo_line_of_sight_shared")
+pub fn c_line_of_sight_shared(start: [f64], targets: [f64], axes: [f64],
+        mut out: [u8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || start.len() != 3 || targets.len()%3 != 0 || axes.len() != 3 {
+        return ERR_SHAPE
+    }
+    let count = targets.len()/3
+    info[0] = count
+    if out.len() < count { return ERR_OUTPUT }
+    if count == 0 { return OK }
+    let staged: Vec<u8> = Vec.filled(count,0)
+    let step: u64 = 4096
+    let failed = std.sync.Atomic.new(false)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut staged[0..count],step) { index, mut chunk =>
+            let base = 3*index*step
+            if !incantation.visibility.visible_batch(triple(start),targets[base..base+3*chunk.len()],
+                    triple(axes),mut chunk) {
+                failed.store(true,.Relaxed)
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        // The packed API reports all nonfinite inputs before domain errors.
+        for j: u64 in 0..count {
+            for i: u64 in 0..9 {
+                let x = if i < 3 { start[i] } else if i < 6 { targets[3*j+i-3] } else { axes[i-6] }
+                if !x.is_finite() { info[0] = 9*j+i; return ERR_NOT_FINITE }
+            }
+        }
+        for j: u64 in 0..count {
+            if incantation.visibility.visible(triple(start),triple(targets[3*j..]),triple(axes)) is .None {
+                info[0] = j
+                return ERR_RANGE
+            }
+        }
+    }
+    for i: u64 in 0..count { out[i] = staged[i] }
+    OK
+}

@@ -84,7 +84,7 @@ def affine(matrix, points):
     return result
 
 
-def transforms(run, n):
+def transforms(run, n, *, shared_only=False):
     rng = np.random.default_rng(SEED)
     for d, transform in [(2, bg.transform_points2d), (3, bg.transform_points3d)]:
         matrix = rng.normal(size=(d, d + 1))
@@ -93,6 +93,14 @@ def transforms(run, n):
             "Geometry": lambda: transform(matrix, points),
             "NumPy": lambda: affine(matrix, points),
         })
+        if shared_only:
+            vectors = getattr(bg, f"transform_vectors{d}d")
+            run.compare(f"{d}D vectors", n, {
+                "Geometry": lambda: vectors(matrix, points),
+                "NumPy": lambda: points @ matrix[:, :-1].T,
+            })
+    if shared_only:
+        return
     # Compare shared input with the original prepacked call on the same 3D case.
     # This alternative only works if *both* the points and matrix are reused.
     packed = np.concatenate((np.broadcast_to(matrix.ravel(), (n, 12)), points), axis=1)
@@ -108,7 +116,7 @@ def transforms(run, n):
                                  "Prepacked": prepacked}, atol=0, rtol=0)
 
 
-def spatial(run, n):
+def spatial(run, n, *, shared_only=False):
     rng = np.random.default_rng(SEED)
     origin = np.array([3., 1., 2.])
     directions = rng.normal(size=(n, 3))
@@ -137,6 +145,8 @@ def spatial(run, n):
         "Geometry": lambda: bg.line_of_sight(origin, directions, axes),
         "NumPy": visible,
     })
+    if shared_only:
+        return
     points = rng.random((n, 3))
     queries = rng.random((n // 10, 3))
     ours, theirs = bg.KDTree(points), cKDTree(points)
@@ -325,6 +335,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=1_000_000)
     parser.add_argument("--repeat", type=int, default=7)
+    parser.add_argument("--shared-only", action="store_true",
+                        help="compare only shared affine, ray-plane and visibility batches with NumPy")
     parser.add_argument("--pyo3", action="store_true", help="include the optional Rust adapter")
     parser.add_argument("--json", type=Path, help="write the per-call samples here")
     args = parser.parse_args()
@@ -333,16 +345,22 @@ def main():
     if args.pyo3 and os.getenv("BLOOD_GEOMETRY_LIB"):
         parser.error("unset BLOOD_GEOMETRY_LIB to use the same local build in both adapters")
     run = Run(args.repeat)
-    ll = geodesy(run, args.size)
-    bindings(run, ll, args.pyo3)
-    transforms(run, args.size)
-    spatial(run, args.size)
-    tracks(run, args.size)
-    polygons(run, args.size)
-    orbit(run, args.size)
+    if args.shared_only:
+        transforms(run, args.size, shared_only=True)
+        spatial(run, args.size, shared_only=True)
+    else:
+        ll = geodesy(run, args.size)
+        bindings(run, ll, args.pyo3)
+        transforms(run, args.size)
+        spatial(run, args.size)
+        tracks(run, args.size)
+        polygons(run, args.size)
+        orbit(run, args.size)
     if args.json:
         report = dict(platform=platform.platform(), python=platform.python_version(),
-                      revision=subprocess.check_output(["git", "rev-parse", "HEAD"], text=True).strip(),
+                      revision=subprocess.check_output(
+                          ["git", "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*"],
+                          text=True).strip(),
                       versions={m.__name__: m.__version__ for m in (bg, np, scipy, shapely, pyproj)},
                       seed=SEED, n=args.size, repetitions=args.repeat, cases=run.results)
         args.json.write_text(json.dumps(report, indent=2) + "\n")

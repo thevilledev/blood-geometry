@@ -38,9 +38,24 @@ order. See [the batch conventions](transforms.md#batch-conventions).
 | `ground_intercept` | origin 3, direction 3, axes 3 | 3 | `geo_ground_intercept` |
 | `footprint_boundary` | origin 3, direction 3, axes 3, half_angle scalar, clock scalar | 3 | `geo_footprint_boundary` |
 
-The C line-of-sight result is 1.0 for visible or 0.0 for blocked.
+The packed C line-of-sight result is 1.0 for visible or 0.0 for blocked.
 Call `geo_footprint_boundary` with repeated rows at equally spaced
 clock angles for the ring returned by `sensor_footprint`. The function
 `geo_visibility_windows(times,values,threshold,out,info)` takes two
 equal-length double slices and a scalar double. Reserve twice the sample
 count in doubles. Read info[0] doubles as pairs.
+
+## One observer and many targets
+
+For a single start and axes of shape `(3,)`, `line_of_sight` returns a
+boolean array with the leading shape of the targets. Batched starts
+or axes and earlier libraries still use the packed export.
+
+The C export `geo_line_of_sight_shared(start, targets, axes, out, info)`
+takes pointer and element-count pairs. Supply three doubles for the
+observer, interleaved triples for the targets and three positive doubles
+for the ellipsoid axes. Reserve **one unsigned byte per target** for
+`out` (1 for visible, 0 for blocked). The eight-slot info buffer reports
+a target count on success, a byte count on short output, a packed index
+for nonfinite input or a row for domain errors. Errors leave the supplied
+mask untouched.

@@ -9,6 +9,8 @@ and [raw samples](compare.json).
 Use [spatial_batches.py](spatial_batches.py) for the [paired release
 measurements](../docs/bench.md#shared-spatial-inputs). It compares every
 output byte with a separate baseline build after each timed call.
+Run `bench/compare.py --shared-only` for the [NumPy comparison](../docs/bench.md#shared-inputs-compared-with-numpy)
+on the same affine, ray-plane and visibility inputs.
 
 ## Triangulation and meshes
 
