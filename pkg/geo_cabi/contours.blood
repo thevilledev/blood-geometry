@@ -1,0 +1,74 @@
+/// Two-pass interface to terrain contours. Offsets count segments, not doubles.
+namespace geo_cabi
+
+pub const ERR_CONTOUR: i32 = -16
+
+priv fn check_contours(vertices: [f64], faces: [u32], heights: [f64], levels: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || faces.len() % 3 != 0 || heights.len() != vertices.len() / 2 {
+        return ERR_SHAPE
+    }
+    info[1] = 0
+    let code = check_points2(vertices, mut info)
+    if code != OK { return code }
+    if faces.len() / 3 > incantation.triangulation.GHOST.to_u64() { return ERR_TOO_MANY }
+    for i: u64 in 0..faces.len() {
+        if faces[i].to_u64() >= heights.len() {
+            info[0] = i
+            return ERR_INDEX
+        }
+    }
+    for i: u64 in 0..heights.len() {
+        if !heights[i].is_finite() {
+            info[0] = i
+            info[1] = 1
+            return ERR_NOT_FINITE
+        }
+    }
+    for i: u64 in 0..levels.len() {
+        if !levels[i].is_finite() {
+            info[0] = i
+            info[1] = 2
+            return ERR_NOT_FINITE
+        }
+    }
+    OK
+}
+
+/// Fill levels.len() + 1 offsets, starting at zero. info[0] is the total segment count.
+@export("geo_contour_offsets")
+pub fn c_contour_offsets(vertices: [f64], faces: [u32], heights: [f64], levels: [f64],
+    mut offsets: [u64], mut info: [u64]) -> i32 {
+    let code = check_contours(vertices, faces, heights, levels, mut info)
+    if code != OK { return code }
+    if offsets.len() < levels.len() + 1 {
+        info[0] = levels.len() + 1
+        return ERR_OUTPUT
+    }
+    let .Some(prefix) = incantation.triangulation.contour_offsets(vertices, faces, heights, levels)
+        else { return ERR_CONTOUR }
+    for i: u64 in 0..prefix.len() { offsets[i] = prefix[i] }
+    info[0] = prefix[levels.len()]
+    OK
+}
+
+/// Pass unchanged inputs and offsets from geo_contour_offsets. Each segment
+/// occupies four doubles. info[0] is the output length in doubles.
+@export("geo_contour_fill")
+pub fn c_contour_fill(vertices: [f64], faces: [u32], heights: [f64], levels: [f64],
+    offsets: [u64], mut segments: [f64], mut info: [u64]) -> i32 {
+    let code = check_contours(vertices, faces, heights, levels, mut info)
+    if code != OK { return code }
+    if offsets.len() != levels.len() + 1 || offsets[0] != 0 { return ERR_SHAPE }
+    for i: u64 in 0..levels.len() {
+        if offsets[i + 1] < offsets[i] || offsets[i + 1] - offsets[i] > faces.len() / 3 {
+            return ERR_SHAPE
+        }
+    }
+    if offsets[levels.len()] > std.u64.MAX / 32 { return ERR_TOO_MANY }
+    info[0] = 4 * offsets[levels.len()]
+    if segments.len() < info[0] { return ERR_OUTPUT }
+    if !incantation.triangulation.contour_fill(vertices, faces, heights, levels, offsets, mut segments) {
+        return ERR_CONTOUR
+    }
+    OK
+}
