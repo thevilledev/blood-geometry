@@ -7,7 +7,7 @@ Package {
             name: "incantation.triangulation"
             source: .Git {
                 url: "https://github.com/thevilledev/blood-incantation.git"
-                rev: "f42af69b251a19f8589361da1e7728bee6de982b"
+                rev: "3dccaaf186d913faf782ae6b2ca86e456f7c06b5"
                 path: "pkg/triangulation"
             }
             caps: []
