@@ -1,0 +1,49 @@
+namespace geo_cabi
+
+test "projection verifies every row before writing" {
+    let i = info()
+    let rows: Vec<f64> = [0.0, 0.0, 180.0, 86.0]
+    let out: Vec<f64> = Vec.filled(4, -5.0)
+    assert c_lonlat_to_mercator(rows, mut out, mut i) == ERR_RANGE && i[0] == 3
+    assert out[0] == -5.0
+    rows[3] = 0.0
+    assert c_lonlat_to_mercator(rows, mut out[0..3], mut i) == ERR_OUTPUT
+    assert i[0] == 4 && out[0] == -5.0
+    assert c_lonlat_to_mercator(rows, mut out, mut i) == OK
+    assert out[2] == incantation.geodesy.EXTENT
+    assert c_mercator_to_lonlat(out, mut rows, mut i) == OK
+    assert (rows[2] - 180.0).abs() < 1e-12
+    assert c_tile_bounds(0, 0, 1, mut out, mut i) == ERR_RANGE
+    assert c_tile_bounds(1, 1, 0, mut out, mut i) == OK && out[0] == 0.0
+}
+
+test "split and clip require sufficient capacity" {
+    let i = info()
+    let lines: Vec<f64> = [179.0, 10.0, -179.0, 12.0]
+    let parts: Vec<f64> = Vec.filled(8, 0.0)
+    let counts: Vec<u64> = [9]
+    assert c_split_antimeridian(lines, mut parts[0..7], mut counts, mut i) == ERR_OUTPUT
+    assert counts[0] == 9
+    assert c_split_antimeridian(lines, mut parts, mut counts, mut i) == OK
+    assert counts[0] == 2 && parts[2] == 180.0 && parts[4] == -180.0
+    let mask: Vec<i8> = [9]
+    let bounds: Vec<f64> = [0.0, 0.0, 1.0, 1.0]
+    assert c_clip_lines(parts, bounds, mut lines, mut mask, mut i) == ERR_OUTPUT
+    bounds[3] = -1.0
+    assert c_clip_lines(lines, bounds, mut parts, mut mask, mut i) == ERR_BOUNDS
+    assert mask[0] == 9 && parts[2] == 180.0
+}
+
+test "earth frame checks origin and all heights" {
+    let i = info()
+    let rows: Vec<f64> = [0.0, 0.0, 0.0, 0.0, 0.0, std.f64.NAN]
+    let out: Vec<f64> = Vec.filled(6, -5.0)
+    assert c_geodetic_to_ecef(rows, mut out, mut i) == ERR_NOT_FINITE && i[0] == 5
+    assert out[0] == -5.0
+    rows[5] = 12.0
+    assert c_geodetic_to_ecef(rows, mut out, mut i) == OK
+    let origin: Vec<f64> = [0.0, 91.0, 0.0]
+    assert c_ecef_to_enu(out, origin, mut rows, mut i) == ERR_RANGE && i[1] == 1
+    origin[1] = 0.0
+    assert c_ecef_to_enu(out, origin, mut rows, mut i) == OK && rows[5] == 12.0
+}

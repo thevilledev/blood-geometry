@@ -51,6 +51,13 @@ Both functions return indices into `points`. Use `points[triangles]` to get the
 coordinates, or index a matching array of colours or elevations the same way.
 For boundaries and holes, see the [triangulation notebook](examples/notebooks/02_triangulation.ipynb).
 
+## Project, split and clip a track
+
+Use [Web Mercator and XYZ tiles](docs/maps.md) to draw projected segments.
+The [date-line example](examples/date_line.py) splits a Pacific crossing
+between two adjacent map tiles. WGS84 Earth-centred and local east, north,
+up coordinates are available for 3D scenes.
+
 ## Measure a parcel and classify samples
 
 Use projected x, y coordinates in the same units for both arrays. A ring
