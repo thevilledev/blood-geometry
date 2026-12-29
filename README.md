@@ -122,6 +122,12 @@ Use `mesh.closest_point(origins)` to find the nearest surface points.
 For a closed mesh with consistent winding, `mesh.signed_distance(origins)`
 returns negative distances inside. [Explore mesh queries](examples/notebooks/03_mesh_queries.ipynb).
 
+## Join points to polygons
+
+Use `locate_polygon(exterior, samples, holes=[yard])` for one parcel or
+`spatial_join(samples, parcels)` for a collection. The [polygon guide](docs/polygons.md)
+shows how to keep all matches for overlapping parcels and shared edges.
+
 ## Find intersecting rectangles
 
 Build a `BoxIndex` once for a set of projected rectangles. Each row is

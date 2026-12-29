@@ -1,0 +1,67 @@
+/// Checked C entry points for projected polygon queries.
+namespace geo_cabi
+
+/// Invalid polygon partitions or a ring with fewer than three non-collinear vertices.
+pub const ERR_BAD_POLYGON: i32 = -11
+
+priv fn polygon_inputs(vertices: [f64], queries: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    info[1] = 0
+    let v = check_points2(vertices, mut info)
+    if v != OK { return v }
+    let q = check_points2(queries, mut info)
+    if q != OK {
+        info[1] = 1
+        return q
+    }
+    info[0] = queries.len() / 2
+    OK
+}
+
+/// Ring offsets count vertices. The first ring is the shell and the rest are holes.
+@export("geo_locate_polygon")
+pub fn c_locate_polygon(vertices: [f64], rings: [u64], queries: [f64], mut out: [i8], mut info: [u64]) -> i32 {
+    let code = polygon_inputs(vertices, queries, mut info)
+    if code != OK { return code }
+    if out.len() < info[0] { return ERR_OUTPUT }
+    let .Some(labels) = incantation.geometry.locate_polygon(vertices, rings, queries) else { return ERR_BAD_POLYGON }
+    for i: u64 in 0..labels.len() {
+        out[i] = match labels[i] {
+            .Outside => 0
+            .Boundary => 1
+            .Inside => 2
+        }
+    }
+    OK
+}
+
+/// Polygon offsets count rings. Include every polygon covering each query point.
+@export("geo_spatial_join_count")
+pub fn c_spatial_join_count(vertices: [f64], rings: [u64], polygons: [u64], queries: [f64],
+        mut counts: [u64], mut info: [u64]) -> i32 {
+    let code = polygon_inputs(vertices, queries, mut info)
+    if code != OK { return code }
+    if counts.len() < info[0] { return ERR_OUTPUT }
+    let .Some(hits) = incantation.spatial_join.count(vertices, rings, polygons, queries) else { return ERR_BAD_POLYGON }
+    for i: u64 in 0..hits.len() { counts[i] = hits[i] }
+    OK
+}
+
+/// Offsets start at zero and end at the number of matches. Check all spans
+/// before writing any sorted IDs and their boundary or inside codes.
+@export("geo_spatial_join_fill")
+pub fn c_spatial_join_fill(vertices: [f64], rings: [u64], polygons: [u64], queries: [f64],
+        offsets: [u64], mut ids: [u64], mut labels: [i8], mut info: [u64]) -> i32 {
+    let code = polygon_inputs(vertices, queries, mut info)
+    if code != OK { return code }
+    let n = queries.len() / 2
+    if offsets.len() != n + 1 || offsets[0] != 0 { return ERR_SHAPE }
+    info[0] = offsets[n]
+    if ids.len() < offsets[n] || labels.len() < offsets[n] { return ERR_OUTPUT }
+    if !incantation.spatial_join.fill(vertices, rings, polygons, queries, offsets, mut ids, mut labels) {
+        // Distinguish invalid polygon data from mismatched offsets on the error path.
+        if incantation.geometry.Polygons.from_xy(vertices, rings, polygons) is .None { return ERR_BAD_POLYGON }
+        return ERR_SHAPE
+    }
+    OK
+}
