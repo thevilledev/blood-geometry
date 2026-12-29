@@ -87,7 +87,18 @@ from ._numerics import (
     polynomial_root,
 )
 
+from ._tracks import (
+    resample_track,
+    track_derivatives,
+    closest_approach,
+    encounter_intervals,
+)
+
 __all__ = [
+    "resample_track",
+    "track_derivatives",
+    "closest_approach",
+    "encounter_intervals",
     "lerp",
     "hermite",
     "cubic_spline",
