@@ -25,22 +25,28 @@ and pass `--pyo3` to the full run.
 
 ## Orbits and frames
 
-Use the [orbital comparison revision](https://github.com/thevilledev/blood-geometry/commit/3ced00f706a92f581f6bc5da7920b9407a4f95bf)
+Use the [orbital comparison revision](https://github.com/thevilledev/blood-geometry/commit/650141f2acdf839aa1f8ea1fff8ef851687b9a70)
 with the same release settings. Build the previous Geometry main separately.
 
 ```sh
-git worktree add --detach ../geo-orbit-base f59e992
+git worktree add --detach ../geo-orbit-base d9cd5dc
 make -C ../geo-orbit-base deps lib
-python bench/propagation.py --baseline ../geo-orbit-base --repeat 9 --threads 1 8 --json build/orbit_releases.json
-python bench/compare.py --orbit-only --repeat 9 --json build/orbit_frameworks.json
+python bench/propagation.py --baseline ../geo-orbit-base --repeat 9 --threads 1 8 --json build/orbit_grid_releases.json
+python bench/compare.py --orbit-only --repeat 9 --json build/orbit_grid_frameworks.json
 ```
 
-[Framework samples](orbit_frameworks.json) compare each propagation mode
-with SciPy DOP853 at a million times from 0 to 5,400 seconds. Each rotation
-uses the same states, angles and scalar rate. The [release runs](orbit_releases.json)
-check default propagation and rotation byte for byte after every call.
-Dense output is checked to 1e-9 absolute per component against the previous
-build. The recorded maximum differences apply to this input.
+[Framework samples](orbit_grid_frameworks.json) cover one million times
+over 5,400 seconds. Fresh calls use new array views over identical data,
+so Geometry includes factor preparation. Repeated calls use the same
+time or angle array. SciPy either solves with DOP853 at those times or
+evaluates a previously integrated dense solution. NumPy either computes
+sines and cosines or reuses them. Every method produces a new contiguous
+array of six components per state.
+
+[Release comparisons](orbit_grid_releases.json) verify every default
+propagation and rotation call against the previous main by comparing the
+float64 bits. Both builds rotate identical baseline states. Opt-in dense
+sampling uses a separate 1e-9 absolute tolerance per component.
 
 ## Geometry revisions
 
