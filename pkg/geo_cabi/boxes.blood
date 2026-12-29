@@ -63,10 +63,16 @@ pub fn c_box_check(count: u64, boxes: [f64], links: [u64], mut info: [u64]) -> i
     OK
 }
 
-priv fn check_box_query(count: u64, boxes: [f64], links: [u64], queries: [f64], mut info: [u64]) -> i32 {
+priv fn check_box_storage(count: u64, boxes: [f64], links: [u64], mut info: [u64]) -> i32 {
     if info.len() < INFO_LEN { return ERR_SHAPE }
     let .Some(size) = incantation.rtree.packed_size(count, BOX_FANOUT) else { return ERR_BAD_BOX }
     if boxes.len() != size.boxes || links.len() != size.links { return ERR_BAD_BOX }
+    OK
+}
+
+priv fn check_box_query(count: u64, boxes: [f64], links: [u64], queries: [f64], mut info: [u64]) -> i32 {
+    let code = check_box_storage(count, boxes, links, mut info)
+    if code != OK { return code }
     check_rectangles(queries, mut info)
 }
 
@@ -121,6 +127,51 @@ pub fn c_box_fill(count: u64, boxes: [f64], links: [u64], queries: [f64], offset
         let result = incantation.rtree.packed_intersecting(count, boxes, links, q, mut ids[offsets[i]..offsets[i + 1]])
         // The preflight above proves this for immutable buffers.
         assert result == .Some(counts[i])
+    }
+    OK
+}
+
+/// Find up to k nearest rectangles per x,y pair. Squared distances measure
+/// the gap to the closed rectangle, including zero on or inside its bounds.
+@export("geo_box_nearest")
+pub fn c_box_nearest(count: u64, boxes: [f64], links: [u64], points: [f64], k: u64,
+    mut ids: [u64], mut distances: [f64], mut info: [u64]) -> i32 {
+    let code = check_box_storage(count, boxes, links, mut info)
+    if code != OK { return code }
+    if points.len() % 2 != 0 { return ERR_SHAPE }
+    let coords = check_coords(points, mut info)
+    if coords != OK { return coords }
+    let m = points.len() / 2
+    let width = std.num.min(k, count)
+    // Each staged hit holds a u64 and a double.
+    if width > 0 && m > std.u64.MAX / 16 / width { return ERR_TOO_MANY }
+    let total = m * width
+    info[0] = total
+    info[1] = width
+    if ids.len() < total || distances.len() < total { return ERR_OUTPUT }
+    if total == 0 { return OK }
+
+    // A bad link reached in any query must leave both outputs untouched.
+    let missing = incantation.rtree.Neighbor { id: std.u64.MAX, distance: 0.0 }
+    let staged = Vec.filled(total, missing)
+    let rows = std.num.min(QUERY_CHUNK, m)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut staged, rows * width) { index, mut chunk =>
+            for i: u64 in 0..chunk.len() / width {
+                let at = 2 * (index * rows + i)
+                let .Some(hits) = incantation.rtree.packed_nearest(count, boxes, links,
+                    points[at], points[at + 1], width) else { continue }
+                if hits.len() != width { continue }
+                for j: u64 in 0..width { chunk[i * width + j] = hits[j] }
+            }
+        }
+    }
+    for hit in staged {
+        if hit.id >= count { return ERR_BAD_BOX }
+    }
+    for i: u64 in 0..total {
+        ids[i] = staged[i].id
+        distances[i] = staged[i].distance
     }
     OK
 }

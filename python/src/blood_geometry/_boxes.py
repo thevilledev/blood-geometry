@@ -1,7 +1,8 @@
-"""Batch rectangle intersection queries on a packed R-tree."""
+"""Batch rectangle intersection and nearest-box queries on a packed R-tree."""
 
 from __future__ import annotations
 
+import operator
 from typing import Any
 
 import numpy as np
@@ -129,3 +130,32 @@ class BoxIndex:
             code, info = _native.call("geo_box_fill", self._size, self._boxes, self._links, rows, offsets, ids)
             _check("geo_box_fill", code, info, "queries", rows)
         return offsets, ids
+
+    def nearest(
+        self, points: ArrayLike, k: int = 1
+    ) -> tuple[NDArray[np.uint64], NDArray[np.float64]]:
+        """Return the nearest rectangles for each point of shape ``(m, 2)``.
+
+        Both ``ids`` and ``distances`` have shape ``(m, min(k, n))``. Distances
+        are Euclidean gaps to the closed rectangles, zero on or inside one.
+        Ties favor lower input row IDs. An empty index or k=0 gives zero
+        columns. A single neighbor still has a column dimension.
+        """
+        rows = np.require(_native.as_points(points, "points", 2), requirements=["A"])
+        try:
+            if isinstance(k, (bool, np.bool_)):
+                raise TypeError
+            count = operator.index(k)
+        except TypeError:
+            raise ValueError("k must be a nonnegative integer") from None
+        if not 0 <= count < 2**64:
+            raise ValueError("k must be an integer from 0 to 2**64 - 1")
+        shape = len(rows), min(count, len(self))
+        ids = np.empty(shape, dtype=np.uint64)
+        distances = np.empty(shape, dtype=np.float64)
+        code, info = _native.call(
+            "geo_box_nearest", self._size, self._boxes, self._links, rows, np.uint64(count), ids, distances
+        )
+        _check("geo_box_nearest", code, info, "points", rows)
+        np.sqrt(distances, out=distances)
+        return ids, distances

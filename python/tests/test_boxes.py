@@ -144,3 +144,54 @@ def test_sizes_and_offsets_do_not_wrap():
     for counts in ([2**64 - 1, 1], [np.iinfo(np.intp).max // 8 + 1]):
         with pytest.raises(OverflowError):
             _native.match_offsets(np.array(counts, dtype=np.uint64))
+
+
+@pytest.mark.parametrize("n", [0, 1, 16, 17, 257, 2048])
+def test_nearest_boxes_match_exhaustive_distances_and_id_ties(n, rng):
+    low = rng.integers(-20, 20, size=(n, 2))
+    high = low + rng.integers(0, 6, size=low.shape)
+    boxes = np.column_stack((low, high))
+    points = rng.integers(-30, 30, size=(521, 2))[::-1]
+    index = bg.BoxIndex.from_arrays(**bg.BoxIndex(boxes).to_arrays())
+    gaps = points[:, None] - np.clip(points[:, None], low, high)
+    squared = (gaps**2).sum(axis=2)
+    order = np.argsort(squared, axis=1, kind="stable")
+    expected = np.sqrt(np.take_along_axis(squared, order, axis=1))
+    for k in (0, 1, np.int64(5), 2**64 - 1):
+        ids, distances = index.nearest(points, k=k)
+        assert ids.dtype == np.uint64 and distances.dtype == np.float64
+        assert ids.shape == distances.shape == (len(points), min(int(k), n))
+        np.testing.assert_array_equal(ids, order[:, :k])
+        np.testing.assert_allclose(distances, expected[:, :k])
+
+
+def test_nearest_zero_distance_inside_on_boundaries_and_with_duplicate_boxes():
+    index = bg.BoxIndex(ITEMS)
+    points = [[1, 1], [2, 1], [3, 2], [6, 6]]
+    ids, distances = index.nearest(points)
+    assert ids.tolist() == [[0], [0], [0], [0]]
+    assert distances.tolist() == [[0], [0], [0], [5]]
+    ids, distances = index.nearest(points, k=3)
+    assert ids.tolist() == [[0, 1, 2], [0, 2, 1], [0, 2, 3], [0, 2, 3]]
+    assert distances.tolist() == [[0, 0, 0], [0, 0, 1], [0, 0, 0], [5, 5, 5]]
+    ids, distances = index.nearest(np.empty((0, 2)), 3)
+    assert ids.shape == distances.shape == (0, 3)
+
+
+def test_nearest_distance_uses_rectangle_instead_of_center():
+    index = bg.BoxIndex([[0, 0, 100, 100], [-2, 0, -2, 0]])
+    ids, distances = index.nearest([[0, 0]], 2)
+    assert ids.tolist() == [[0, 1]] and distances.tolist() == [[0, 2]]
+
+
+def test_nearest_rejects_bad_points_and_k():
+    index = bg.BoxIndex(ITEMS)
+    for k in (-1, 2**64, 1.5, True, np.bool_(False)):
+        with pytest.raises(ValueError, match="k"):
+            index.nearest([[0, 0]], k)
+    for bad in ([0, 1], [[0]], np.ones((2, 4))):
+        with pytest.raises(ValueError, match="shape"):
+            index.nearest(bad)
+    for value in (np.nan, np.inf, -np.inf, 1e-70, 1e70):
+        with pytest.raises(ValueError, match=r"points\[1, 0\]"):
+            index.nearest([[0, 0], [value, 1]], k=0)
