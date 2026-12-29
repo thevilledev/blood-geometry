@@ -1,43 +1,53 @@
 # Reproduce the benchmarks
 
-## Sparse propagation and first hits
+## Propagation and first hits
 
-The [results](../docs/bench.md) use Blood 0.0.25 in release mode. From this
-checkout with the [development environment](../docs/development.md#set-up)
-active, build the previous main separately. The standalone benchmark uses
-a clean worktree of the same Incantation revision as the binding. Replace
-`../blood-incantation` with the path to your checkout if needed.
+Use Blood 0.0.25 and the [development environment](../docs/development.md#set-up).
+Build the [measured revision](https://github.com/thevilledev/blood-geometry/commit/6ffaf3366dddd5c41f6bd88a89ca85a8bef22602),
+its previous main and the revision before the dense regression. Use a
+separate Incantation worktree at the same pin for the standalone executable.
 
 ```sh
 make deps lib
-git worktree add --detach ../geo-before 9ccabaf3d926f5d4ec82cb4801b85ed0ac216c3d
+git worktree add --detach ../geo-original 9ccabaf3d926f5d4ec82cb4801b85ed0ac216c3d
+git worktree add --detach ../geo-before f63ab45dc7e8fe848083d03a2a9040dbca20e09a
+make -C ../geo-original deps lib
 make -C ../geo-before deps lib
 uv pip install numpy scipy shapely pyproj trimesh rtree embreex triangle
 export PYTHONPATH=python/src BLOOD_THREADS=1
-python bench/propagation.py --baseline ../geo-before --size 10000 --threads 1 --repeat 9 --json build/sparse_releases.json
+python bench/dense.py --original ../geo-original --baseline ../geo-before --json build/dense_releases.json
 python bench/compare.py --orbit-only --size 10000 --repeat 9 --json build/sparse_frameworks.json
 python bench/compare.py --orbit-only --size 1000000 --repeat 9 --json build/orbit_current.json
 python bench/kernels.py --baseline ../geo-before --rays-only --repeat 9 --json build/first_hits.json
-git -C ../blood-incantation worktree add --detach ../inc-timing 70976870f2c2780a157f44c01917a9f1ff5a555c
+git -C ../blood-incantation worktree add --detach ../inc-timing cb1a497b345d5eebd4e56f03c93e96560e15daf3
 cp -R bench/native ../inc-timing/apps/timing
 (cd ../inc-timing && blood pkg fetch && blood build timing.main --release -o timing)
 python bench/native.py ../inc-timing/timing --json build/native.json
+for margin in 1e-6 1e-4; do
+    python bench/native.py ../inc-timing/timing --margin "$margin" --json "build/motion-$margin.json"
+done
 ```
 
-[The driver](native.py) writes little-endian arrays and expected values
-before launching a [standalone Blood process](native/main.blood). Only
-the Blood process measures its kernels. It prepares the orbit on every
-call, uses the same 2,048-row chunks as Python and builds each tree before
-timing. It checks every state and each ray's parameter, two independent
-weights and face ID bitwise against the Python binding after every call.
-Blood reuses output buffers. Python allocates all result fields per call.
+[Dense comparison](dense.py) rotates all three builds on fresh views of the
+same million-row time grid. Every state must match the original bitwise.
+[Framework comparison](compare.py) times SciPy DOP853 and checks the states
+within an absolute tolerance of 1e-6. Both grids cover 5,400 seconds.
 
-Both paths include scheduling. The [ray sorting literature](https://www.jstage.jst.go.jp/article/elex/9/9/9_849/_article)
-motivates grouping likely nearby first hits for cache locality. Approximate
-sphere intersections only choose the Morton ordering. Face selection still
-uses the original double-precision triangle tests. The competing call is
-`RayMeshIntersector.intersects_first` from trimesh with the Embree backend.
-These measurements include the adapter and exclude scene construction.
+[The driver](native.py) passes the same little-endian arrays to a
+[standalone Blood process](native/main.blood). The executable times its
+own kernels, prepares the orbit each call and uses the binding's 2,048-row
+chunks. It checks every state, ray parameter, two independent weights and
+face ID bitwise against Python outside timing.
+
+Each prebuilt tree gets the [original rays](run.py) and ten different
+frames. Frame zero warms all methods. Each component of both vectors gets
+an independent uniform offset from its initial value, bounded by the
+margin (default 1e-5, seed 42). The driver rotates Python call order and
+checks all prepared hit fields against ordinary traversal. Embree uses
+trimesh's `RayMeshIntersector.intersects_first`. The two indexes, plan
+preparation and casts are timed separately or excluded as indicated in
+the [results](../docs/bench.md). Break-even is the first whole number of
+frames for which setup plus prepared casts costs less than Embree.
 
 ## Previous full suite
 

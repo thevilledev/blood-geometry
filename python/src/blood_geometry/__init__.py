@@ -34,7 +34,7 @@ from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
 from ._kdtree import KDTree
 from ._boxes import BoxIndex
 from ._polygons import locate_polygon, spatial_join
-from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
+from ._mesh import BVH, ClosestPoints, RayHits, RayPlan, merge_vertices
 from ._sampling import TriMesh2D, TriangleSamples
 
 from ._topology import MeshTopology, mesh_topology, vertex_normals
@@ -190,6 +190,7 @@ __all__ = [
     "fit_plane",
     "point_normals",
     "RayHits",
+    "RayPlan",
     "TriMesh2D",
     "TriangleSamples",
     "constrained_delaunay",
