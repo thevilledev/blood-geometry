@@ -6,7 +6,7 @@ import numpy as np
 from . import _native
 
 
-def evaluate(symbol, result, *fields, shared=None):
+def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64):
     shapes, arrays = [], []
     for value, tail in fields:
         a = np.asarray(value)
@@ -19,7 +19,7 @@ def evaluate(symbol, result, *fields, shared=None):
     # fallback for general broadcasting and earlier ABI 1 libraries.
     if shared and not shapes[0] and not any(shapes[2:]) and hasattr(_native.lib, shared):
         inputs = [np.require(a, dtype=np.float64, requirements=["C", "A"]) for a in arrays]
-        out = np.empty(shapes[1] + result, dtype=np.float64)
+        out = np.empty(shapes[1] + result, dtype=shared_dtype)
         check_result(symbol, *_native.call(shared, *inputs, out))
         return out
     batch = np.broadcast_shapes(*shapes)

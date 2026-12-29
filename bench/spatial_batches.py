@@ -31,7 +31,13 @@ def ray_plane(bg, n):
     yield "ray_plane", bg.ray_plane, (origin, directions, point, normal)
 
 
-CASES = {"affine": affine, "ray-plane": ray_plane}
+def visibility(bg, n):
+    targets = np.random.default_rng(42).normal(size=(n, 3))
+    start, axes = np.array([3., 1., 2.]), np.array([1.2, 1., 0.9])
+    yield "line_of_sight", bg.line_of_sight, (start, targets, axes)
+
+
+CASES = {"affine": affine, "ray-plane": ray_plane, "visibility": visibility}
 
 
 def worker(case, size, repeat, folder):

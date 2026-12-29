@@ -122,3 +122,29 @@ def test_native_batches_across_python_threads(rng):
         futures = [pool.submit(check_results) for _ in range(4)]
         for future in futures:
             future.result()
+
+
+def test_shared_spatial_calls_across_python_threads(rng):
+    xyz = rng.normal(size=(8195, 3))
+    xy = xyz[:, :2].copy()
+    xyz.setflags(write=False)
+    xy.setflags(write=False)
+    origin = np.array([3., 1., 2.])
+    calls = [
+        (bg.transform_points2d, rng.normal(size=(2, 3)), xy),
+        (bg.transform_vectors3d, rng.normal(size=(3, 4)), xyz),
+        (bg.ray_plane, origin, xyz, [0, 0, 0], [1, -2, 4]),
+        (bg.line_of_sight, origin, xyz, [1.2, 1, .9]),
+    ]
+    expected = [fn(first[None], *rest).tobytes() for fn, first, *rest in calls]
+    start = Barrier(len(calls))
+
+    def check_results(offset):
+        start.wait()
+        for i in range(2 * len(calls)):
+            k = (offset + i) % len(calls)
+            fn, *args = calls[k]
+            assert fn(*args).tobytes() == expected[k]
+
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        list(pool.map(check_results, range(len(calls))))
