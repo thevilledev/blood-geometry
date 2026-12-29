@@ -74,10 +74,20 @@ def row_plane(bg, n):
         yield f"ray_plane_{layout}", bg.ray_plane, rays
 
 
+def row_visibility(bg, n):
+    rng = np.random.default_rng(42)
+    for layout, a, b in layouts(n):
+        start = rng.normal(size=a + (3,)) * 2
+        targets = rng.normal(size=b + (3,))
+        axes = rng.uniform(.7, 1.3, size=a + (3,))
+        yield f"line_of_sight_{layout}", bg.line_of_sight, (start, targets, axes)
+
+
 CASES = {"affine": affine, "ray-plane": ray_plane, "visibility": visibility,
          "broadcast": singleton,
          "row-affine": row_affine,
-         "row-plane": row_plane}
+         "row-plane": row_plane,
+         "row-visibility": row_visibility}
 
 
 def worker(case, size, repeat, folder):

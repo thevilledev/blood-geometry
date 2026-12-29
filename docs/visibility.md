@@ -48,8 +48,8 @@ count in doubles. Read info[0] doubles as pairs.
 ## One observer and many targets
 
 For a single start and axes of shape `(3,)`, `line_of_sight` returns a
-boolean array with the leading shape of the targets. Batched starts
-or axes and earlier libraries still use the packed export.
+boolean array with the leading shape of the targets.
+Earlier libraries still use the packed export.
 
 The C export `geo_line_of_sight_shared(start, targets, axes, out, info)`
 takes pointer and element-count pairs. Supply three doubles for the
@@ -59,3 +59,13 @@ for the ellipsoid axes. Reserve **one unsigned byte per target** for
 a target count on success, a byte count on short output, a packed index
 for nonfinite input or a row for domain errors. Errors leave the supplied
 mask untouched.
+
+## Per-row observers, targets and ellipsoids
+
+Use matching leading shapes for paired samples or broadcast along any
+leading axis. For example, observers and axes of shape `(m, 1, 3)` with
+targets of shape `(1, n, 3)` give an `(m, n)` boolean mask.
+
+The C export `geo_line_of_sight_broadcast` accepts starts, targets,
+axes, shapes, out and info in that order. Reserve one unsigned byte per
+result and follow the [broadcast conventions](c-abi.md#broadcast-batches).

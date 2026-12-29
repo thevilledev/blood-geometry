@@ -331,12 +331,59 @@ def bindings(run, ll, pyo3):
         run.compare(f"Binding batch {size}", len(ll), methods, atol=0, rtol=0, expected=expected)
 
 
+def broadcast_cases(run, n):
+    from spatial_batches import row_affine, row_plane, row_visibility
+
+    def transform(matrix, points, vector):
+        linear = matrix[..., :-1]
+        if matrix.ndim == 4:
+            # One matrix per grid row, all points shared across rows.
+            result = points[0] @ linear[:, 0].swapaxes(-1, -2)
+        else:
+            result = np.einsum("...ij,...j->...i", linear, points)
+        if not vector:
+            result += matrix[..., -1]
+        return result
+
+    def dot(a, b):
+        return np.einsum("...i,...i->...", a, b)
+
+    def hits(origin, direction, point, normal):
+        den = dot(direction, normal)
+        num = dot(point - origin, normal)
+        t = np.divide(num, den, out=np.full_like(den, np.nan), where=den != 0)
+        t[t < 0] = np.nan
+        return t
+
+    def visible(start, targets, axes):
+        p = start / axes
+        d = targets / axes - p
+        t = np.clip(-dot(p, d) / dot(d, d), 0, 1)
+        nearest = p + t[..., None] * d
+        return dot(nearest, nearest) >= (1 - 2e-15)**2
+
+    for name, fn, args in row_affine(bg, n):
+        run.compare(name, n, {
+            "Geometry": lambda: fn(*args),
+            "NumPy": lambda: transform(*args, vector="vectors" in name),
+        })
+    for cases, reference in [(row_plane, hits), (row_visibility, visible)]:
+        for name, fn, args in cases(bg, n):
+            run.compare(name, n, {
+                "Geometry": lambda: fn(*args),
+                "NumPy": lambda: reference(*args),
+            }, rtol=1e-9)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--size", type=int, default=1_000_000)
     parser.add_argument("--repeat", type=int, default=7)
-    parser.add_argument("--shared-only", action="store_true",
-                        help="compare only shared affine, ray-plane and visibility batches with NumPy")
+    focus = parser.add_mutually_exclusive_group()
+    focus.add_argument("--broadcast-only", action="store_true",
+                       help="compare paired rows and crossed grids with NumPy (square size)")
+    focus.add_argument("--shared-only", action="store_true",
+                       help="compare only shared affine, ray-plane and visibility batches with NumPy")
     parser.add_argument("--pyo3", action="store_true", help="include the optional Rust adapter")
     parser.add_argument("--json", type=Path, help="write the per-call samples here")
     args = parser.parse_args()
@@ -345,7 +392,9 @@ def main():
     if args.pyo3 and os.getenv("BLOOD_GEOMETRY_LIB"):
         parser.error("unset BLOOD_GEOMETRY_LIB to use the same local build in both adapters")
     run = Run(args.repeat)
-    if args.shared_only:
+    if args.broadcast_only:
+        broadcast_cases(run, args.size)
+    elif args.shared_only:
         transforms(run, args.size, shared_only=True)
         spatial(run, args.size, shared_only=True)
     else:

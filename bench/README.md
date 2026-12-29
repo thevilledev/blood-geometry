@@ -12,6 +12,12 @@ output byte with a separate baseline build after each timed call.
 Run `bench/compare.py --shared-only` for the [NumPy comparison](../docs/bench.md#shared-inputs-compared-with-numpy)
 on the same affine, ray-plane and visibility inputs.
 
+For [broadcast batches](../docs/bench.md#broadcasting-and-per-row-inputs)
+use the cases `broadcast`, `row-affine`, `row-plane` and `row-visibility`
+in `spatial_batches.py`. Use `compare.py --broadcast-only` for the
+corresponding NumPy rows and grids. Choose a square total row count so
+the grid and paired batches contain the same number of results.
+
 ## Triangulation and meshes
 
 `run.py` times blood-geometry against SciPy (Qhull), Triangle, Shapely (GEOS), trimesh and
