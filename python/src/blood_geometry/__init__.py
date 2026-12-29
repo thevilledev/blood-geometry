@@ -22,6 +22,7 @@ from . import _native
 from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
 from ._boxes import BoxIndex
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
+from ._planes import PlaneFit, fit_plane, point_normals
 
 __version__ = "0.2.0"
 
@@ -36,14 +37,17 @@ __all__ = [
     "MAX_COORD",
     "MIN_COORD",
     "OUTSIDE",
+    "PlaneFit",
     "RayHits",
     "constrained_delaunay",
     "convex_hull",
     "delaunay",
+    "fit_plane",
     "incircle",
     "locate_ring",
     "merge_vertices",
     "orient2d",
+    "point_normals",
     "signed_area",
     "triangulate_polygon",
 ]

@@ -1,0 +1,38 @@
+namespace geo_cabi
+
+test "plane and local normals preserve row order and output tails" {
+    let points: Vec<f64> = [0.0,0.0,3.0, 1.0,0.0,3.0, 0.0,1.0,3.0, 1.0,1.0,3.0]
+    let out: Vec<f64> = Vec.filled(13, 99.0)
+    let valid: Vec<u8> = Vec.filled(5, 99)
+    let i = info()
+    assert c_fit_plane(points, mut out, mut i) == OK && i[0] == 7
+    assert out[0] == 0.5 && out[1] == 0.5 && out[2] == 3.0
+    assert out[3] == 0.0 && out[4] == 0.0 && out[5] == 1.0
+    assert out[6] == 0.0 && out[7] == 99.0
+    assert c_point_normals(points, 3, mut out, mut valid, mut i) == OK && i[0] == 4
+    for j in 0..4 { assert valid[j] == 1 && out[3 * j + 2] == 1.0 }
+    assert out[12] == 99.0 && valid[4] == 99
+    assert c_point_normals(points[0..6], 5, mut out, mut valid, mut i) == OK && i[0] == 2
+    assert valid[0] == 0 && valid[1] == 0 && out[2] == 0.0
+    assert c_point_normals([], 3, mut out, mut valid, mut i) == OK && i[0] == 0
+}
+
+test "plane errors never partially write either output" {
+    let points: Vec<f64> = Vec.filled(9, 1.0)
+    let out: Vec<f64> = Vec.filled(9, 99.0)
+    let valid: Vec<u8> = Vec.filled(3, 99)
+    let i = info()
+    assert c_fit_plane(points, mut out, mut i) == ERR_NO_PLANE
+    assert c_fit_plane(points, mut out[0..6], mut i) == ERR_OUTPUT && i[0] == 7
+    assert c_fit_plane(points[0..8], mut out, mut i) == ERR_SHAPE
+    assert c_point_normals(points, 2, mut out, mut valid, mut i) == ERR_SHAPE
+    assert c_point_normals(points, 3, mut out[0..8], mut valid, mut i) == ERR_OUTPUT && i[0] == 3
+    assert c_point_normals(points, 3, mut out, mut valid[0..2], mut i) == ERR_OUTPUT
+    assert c_point_normals(points, 3, mut out, mut valid, mut i[0..1]) == ERR_SHAPE
+    points[8] = 1e-70
+    assert c_fit_plane(points, mut out, mut i) == ERR_RANGE && i[0] == 8
+    points[8] = std.f64.NAN
+    assert c_point_normals(points, 3, mut out, mut valid, mut i) == ERR_NOT_FINITE && i[0] == 8
+    for x in out { assert x == 99.0 }
+    for x in valid { assert x == 99 }
+}

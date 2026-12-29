@@ -1,0 +1,37 @@
+namespace geo_cabi
+
+/// The points do not determine a unique least-squares plane.
+pub const ERR_NO_PLANE: i32 = -18
+
+/// Write the centroid, unit normal and root mean squared residual.
+@export("geo_fit_plane")
+pub fn c_fit_plane(points: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || points.len() % 3 != 0 { return ERR_SHAPE }
+    let code = check_coords(points, mut info)
+    if code != OK { return code }
+    info[0] = 7
+    if out.len() < info[0] { return ERR_OUTPUT }
+    let .Some(plane) = incantation.point_cloud.fit_plane(points) else { return ERR_NO_PLANE }
+    for i: u64 in 0..3 {
+        out[i] = plane.centroid[i]
+        out[i + 3] = plane.normal[i]
+    }
+    out[6] = plane.rms
+    OK
+}
+
+/// Three doubles and one validity byte per original point. Ignore zero
+/// normals where the validity byte is zero.
+@export("geo_point_normals")
+pub fn c_point_normals(points: [f64], k: u64, mut normals: [f64], mut valid: [u8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || points.len() % 3 != 0 || k < 3 { return ERR_SHAPE }
+    let code = check_coords(points, mut info)
+    if code != OK { return code }
+    let n = points.len() / 3
+    info[0] = n
+    if normals.len() < points.len() || valid.len() < n { return ERR_OUTPUT }
+    if !incantation.point_cloud.point_normals(points, k, mut normals[0..points.len()], mut valid[0..n]) {
+        return ERR_SHAPE
+    }
+    OK
+}
