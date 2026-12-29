@@ -215,6 +215,10 @@ Query rays against spheres, ellipsoids, boxes, capsules or planes and measure po
 
 Use `ecef_to_geodetic`, `enu_to_ecef`, NED conversions and direct or inverse surface geodesics. [API and array layouts](docs/ellipsoid.md)
 
+## Interpolate data and find roots
+
+Use linear or Hermite interpolation, fit a natural cubic spline or find a bracketed polynomial root. [API and array layouts](docs/numerics.md)
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

@@ -1,0 +1,42 @@
+namespace geo_cabi
+
+/// Linearly interpolate scalar fields.
+@export("geo_lerp")
+pub fn c_lerp(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 3, 1, mut out, mut info) { r, mut y =>
+        y[0] = incantation.interpolation.linear(r[0],r[1],r[2])
+        y[0].is_finite()
+    }
+}
+
+/// Evaluate a cubic using slopes with respect to the unit interval.
+@export("geo_hermite")
+pub fn c_hermite(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 5, 1, mut out, mut info) { r, mut y =>
+        y[0] = incantation.interpolation.hermite(r[0],r[1],r[2],r[3],r[4])
+        y[0].is_finite()
+    }
+}
+
+@export("geo_cubic_spline")
+pub fn c_cubic_spline(knots: [f64], values: [f64], queries: [f64],
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || knots.len() != values.len() { return ERR_SHAPE }
+    info[0] = queries.len()
+    if out.len() < queries.len() { return ERR_OUTPUT }
+    let .Some(results) = incantation.interpolation.spline(knots,values,queries) else { return ERR_RANGE }
+    for i: u64 in 0..queries.len() { out[i] = results[i] }
+    OK
+}
+
+@export("geo_polynomial_root")
+pub fn c_polynomial_root(coefficients: [f64], brackets: [f64], tol: f64,
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if coefficients.len() < 2 || !(tol.is_finite() && tol > 0.0) { return ERR_RANGE }
+    numeric_rows(brackets,2,1,mut out,mut info) { r, mut y =>
+        if incantation.roots.polynomial(coefficients,r[0],r[1],tol) is .Some(x) {
+            y[0] = x
+            true
+        } else { false }
+    }
+}
