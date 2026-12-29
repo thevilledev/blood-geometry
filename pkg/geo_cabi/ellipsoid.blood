@@ -1,0 +1,122 @@
+namespace geo_cabi
+
+/// Convert geodetic longitude, latitude and height to Cartesian coordinates.
+@export("geo_geodetic_to_cartesian")
+pub fn c_geodetic_to_cartesian(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 5, 3, mut out, mut info) { r, mut y =>
+        convert_geodetic_to_cartesian(r, mut y)
+    }
+}
+
+/// Convert body-fixed Cartesian metres to longitude, latitude and height.
+@export("geo_ecef_to_geodetic")
+pub fn c_ecef_to_geodetic(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 5, 3, mut out, mut info) { r, mut y =>
+        convert_ecef_to_geodetic(r, mut y)
+    }
+}
+
+/// Return surface distance in metres and initial bearing in degrees.
+@export("geo_geodesic_inverse")
+pub fn c_geodesic_inverse(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 6, 2, mut out, mut info) { r, mut y =>
+        convert_geodesic_inverse(r, mut y)
+    }
+}
+
+/// Follow an initial bearing in degrees for a nonnegative distance in metres.
+@export("geo_geodesic_destination")
+pub fn c_geodesic_destination(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 6, 2, mut out, mut info) { r, mut y =>
+        convert_geodesic_destination(r, mut y)
+    }
+}
+
+/// Convert ENU TO ECEF using geodetic origins.
+@export("geo_enu_to_ecef")
+pub fn c_enu_to_ecef(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 3, mut out, mut info) { r, mut y =>
+        convert_local(r, true, false, mut y)
+    }
+}
+
+/// Convert NED TO ECEF using geodetic origins.
+@export("geo_ned_to_ecef")
+pub fn c_ned_to_ecef(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 3, mut out, mut info) { r, mut y =>
+        convert_local(r, true, true, mut y)
+    }
+}
+
+/// Convert ECEF TO NED using geodetic origins.
+@export("geo_ecef_to_ned")
+pub fn c_ecef_to_ned(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 3, mut out, mut info) { r, mut y =>
+        convert_local(r, false, true, mut y)
+    }
+}
+
+/// Convert CARTESIAN TO ENU using geodetic origins.
+@export("geo_cartesian_to_enu")
+pub fn c_cartesian_to_enu(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 3, mut out, mut info) { r, mut y =>
+        convert_local(r, false, false, mut y)
+    }
+}
+
+priv fn lon_lat(r: [f64]) -> incantation.geodesy.LonLat {
+    incantation.geodesy.LonLat { lon: r[0],lat: r[1] }
+}
+
+priv fn geo_xyz(r: [f64]) -> incantation.geodesy.XYZ {
+    incantation.geodesy.XYZ { x: r[0],y: r[1],z: r[2] }
+}
+
+priv fn put_xyz(q: incantation.geodesy.XYZ, mut y: [f64]) -> bool {
+    y[0] = q.x
+    y[1] = q.y
+    y[2] = q.z
+    q.x.is_finite() && q.y.is_finite() && q.z.is_finite()
+}
+
+priv fn convert_geodetic_to_cartesian(r: [f64], mut y: [f64]) -> bool {
+    let .Some(q) = incantation.geodesy.cartesian(lon_lat(r),r[2],r[3],r[4]) else { return false }
+    put_xyz(q,mut y)
+}
+
+priv fn convert_ecef_to_geodetic(r: [f64], mut y: [f64]) -> bool {
+    let .Some((q,h)) = incantation.geodesy.geodetic(geo_xyz(r),r[3],r[4]) else { return false }
+    y[0] = q.lon
+    y[1] = q.lat
+    y[2] = h
+    true
+}
+
+priv fn convert_geodesic_inverse(r: [f64], mut y: [f64]) -> bool {
+    let .Some((d,b)) = incantation.geodesy.inverse_geodesic(lon_lat(r),lon_lat(r[2..]),r[4],r[5])
+        else { return false }
+    y[0] = d
+    y[1] = b
+    true
+}
+
+priv fn convert_geodesic_destination(r: [f64], mut y: [f64]) -> bool {
+    let .Some(q) = incantation.geodesy.destination(lon_lat(r),r[2],r[3],r[4],r[5])
+        else { return false }
+    y[0] = q.lon
+    y[1] = q.lat
+    true
+}
+
+priv fn convert_local(r: [f64], reverse: bool, ned: bool, mut y: [f64]) -> bool {
+    let .Some(frame) = incantation.geodesy.Frame.on_ellipsoid(lon_lat(r[3..]),r[5],r[6],r[7])
+        else { return false }
+    let p = geo_xyz(r)
+    if reverse {
+        let .Some(q) = frame.from_enu(if ned { incantation.geodesy.ned_enu(p) } else { p })
+            else { return false }
+        return put_xyz(q,mut y)
+    }
+    let .Some(q) = frame.to_enu(p) else { return false }
+    put_xyz(if ned { incantation.geodesy.ned_enu(q) } else { q },mut y)
+}

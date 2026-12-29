@@ -68,7 +68,28 @@ from ._primitives import (
     segment_intersection,
 )
 
+from ._ellipsoid import (
+    geodetic_to_cartesian,
+    ecef_to_geodetic,
+    geodesic_inverse,
+    geodesic_destination,
+    enu_to_ecef,
+    ned_to_ecef,
+    ecef_to_ned,
+    cartesian_to_enu,
+    WGS84,
+)
+
 __all__ = [
+    "geodetic_to_cartesian",
+    "ecef_to_geodetic",
+    "geodesic_inverse",
+    "geodesic_destination",
+    "enu_to_ecef",
+    "ned_to_ecef",
+    "ecef_to_ned",
+    "cartesian_to_enu",
+    "WGS84",
     "ray_sphere",
     "ray_ellipsoid",
     "ray_plane",
