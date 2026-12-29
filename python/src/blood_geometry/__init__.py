@@ -35,6 +35,8 @@ from ._polygons import locate_polygon, spatial_join
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
 from ._sampling import TriMesh2D, TriangleSamples
 
+from ._topology import MeshTopology, mesh_topology, vertex_normals
+
 __version__ = "0.2.0"
 
 __all__ = [
@@ -48,6 +50,7 @@ __all__ = [
     "KDTree",
     "MAX_COORD",
     "MIN_COORD",
+    "MeshTopology",
     "OUTSIDE",
     "RayHits",
     "TriMesh2D",
@@ -64,6 +67,8 @@ __all__ = [
     "lonlat_to_mercator",
     "mercator_to_lonlat",
     "merge_vertices",
+    "mesh_topology",
+    "vertex_normals",
     "orient2d",
     "split_antimeridian",
     "tile_bounds",

@@ -1,0 +1,61 @@
+/// Connectivity diagnostics and smooth shading normals for indexed triangles.
+namespace geo_cabi
+
+/// The same vertex ID occurs more than once in a triangle.
+pub const ERR_BAD_TOPOLOGY: i32 = -14
+
+priv fn topology_sizes(t: incantation.mesh.Topology, mut info: [u64]) {
+    info[0] = t.edge_flags.len()
+    info[1] = t.loop_offsets.len() - 1
+    info[2] = t.loop_vertices.len()
+}
+
+/// Report edge count, loop count and total loop vertices in info[0..3].
+@export("geo_mesh_topology_size")
+pub fn c_mesh_topology_size(verts: [f64], faces: [u32], mut info: [u64]) -> i32 {
+    let code = check_mesh(verts, faces, mut info)
+    if code != OK { return code }
+    let .Some(t) = incantation.mesh.topology(verts.len() / 3, faces) else { return ERR_BAD_TOPOLOGY }
+    topology_sizes(t, mut info)
+    OK
+}
+
+/// Fill flat, caller-owned incidence and loop arrays. On ERR_OUTPUT, the
+/// same counts as geo_mesh_topology_size are available in info.
+@export("geo_mesh_topology")
+pub fn c_mesh_topology(verts: [f64], faces: [u32], mut edges: [u32], mut edge_offsets: [u64],
+        mut edge_faces: [u32], mut edge_flags: [u8], mut vertex_flags: [u8],
+        mut face_components: [u32], mut loop_offsets: [u64], mut loop_vertices: [u32],
+        mut info: [u64]) -> i32 {
+    let code = check_mesh(verts, faces, mut info)
+    if code != OK { return code }
+    let .Some(t) = incantation.mesh.topology(verts.len() / 3, faces) else { return ERR_BAD_TOPOLOGY }
+    topology_sizes(t, mut info)
+    if edges.len() < t.edges.len() || edge_offsets.len() < t.edge_offsets.len() ||
+       edge_faces.len() < t.edge_faces.len() || edge_flags.len() < t.edge_flags.len() ||
+       vertex_flags.len() < t.vertex_flags.len() || face_components.len() < t.face_components.len() ||
+       loop_offsets.len() < t.loop_offsets.len() || loop_vertices.len() < t.loop_vertices.len() {
+        return ERR_OUTPUT
+    }
+    for i: u64 in 0..t.edges.len() { edges[i] = t.edges[i] }
+    for i: u64 in 0..t.edge_offsets.len() { edge_offsets[i] = t.edge_offsets[i] }
+    for i: u64 in 0..t.edge_faces.len() { edge_faces[i] = t.edge_faces[i] }
+    for i: u64 in 0..t.edge_flags.len() { edge_flags[i] = t.edge_flags[i] }
+    for i: u64 in 0..t.vertex_flags.len() { vertex_flags[i] = t.vertex_flags[i] }
+    for i: u64 in 0..t.face_components.len() { face_components[i] = t.face_components[i] }
+    for i: u64 in 0..t.loop_offsets.len() { loop_offsets[i] = t.loop_offsets[i] }
+    for i: u64 in 0..t.loop_vertices.len() { loop_vertices[i] = t.loop_vertices[i] }
+    OK
+}
+
+/// Area-weighted rendering normals, independent of signed-distance pseudonormals.
+@export("geo_vertex_normals")
+pub fn c_vertex_normals(verts: [f64], faces: [u32], mut normals: [f64], mut info: [u64]) -> i32 {
+    let code = check_mesh(verts, faces, mut info)
+    if code != OK { return code }
+    info[0] = verts.len()
+    if normals.len() < verts.len() { return ERR_OUTPUT }
+    let .Some(out) = incantation.mesh.vertex_normals(verts, faces) else { return ERR_BAD_TOPOLOGY }
+    for i: u64 in 0..out.len() { normals[i] = out[i] }
+    OK
+}
