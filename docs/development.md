@@ -14,10 +14,10 @@ tools/                   install-blood.sh, check_wheel_tag.py
 ```
 
 The [Incantation](https://github.com/thevilledev/blood-incantation) packages
-`incantation.triangulation` and `incantation.bvh` provide the geometry algorithms.
+`incantation.geometry`, `incantation.triangulation` and `incantation.bvh` provide the geometry algorithms.
 `geo_cabi` validates arrays, splits parallel work into batches and exports the C functions.
 
-To upgrade the core, set the same Incantation commit in both dependencies in
+To upgrade the core, set the same Incantation commit in all dependencies in
 `pkg/geo_cabi/package.blood` and the example in `examples/cli/package.blood`.
 Run `blood pkg lock` and commit the updated manifests and lockfile together.
 
@@ -61,7 +61,7 @@ To run the Python tests against a library somewhere else, set `BLOOD_GEOMETRY_LI
 |---|---|
 | Incantation `pkg/triangulation` | Exact rational predicate comparisons, hulls and constrained Delaunay invariants |
 | Incantation `pkg/bvh` | Mesh queries against brute force, shared edges and damaged hierarchies |
-| `pkg/geo_cabi/ffi_tests.blood` | Every return code and `info` value |
+| `pkg/geo_cabi/*_tests.blood` | Every return code and `info` value |
 | `python/tests/` | The same properties through the Python API with `hypothesis`; shapes, dtypes, strides, read-only arrays, error types; traps, threads, pickling, memory growth; cross-checks with SciPy, Shapely and trimesh |
 
 ## Conventions in the Blood code

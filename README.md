@@ -51,6 +51,25 @@ Both functions return indices into `points`. Use `points[triangles]` to get the
 coordinates, or index a matching array of colours or elevations the same way.
 For boundaries and holes, see the [triangulation notebook](examples/notebooks/02_triangulation.ipynb).
 
+## Measure a parcel and classify samples
+
+Use projected x, y coordinates in the same units for both arrays. A ring
+closes automatically. Repeating its first vertex at the end also works.
+
+```python
+import blood_geometry as bg
+
+parcel = [[0, 0], [20, 0], [20, 10], [0, 10]]
+samples = [[-1, 5], [0, 5], [10, 5]]
+print(bg.signed_area(parcel))  # 200.0 square metres for inputs in metres
+labels = bg.locate_ring(parcel, samples)
+assert labels.tolist() == [bg.OUTSIDE, bg.BOUNDARY, bg.INSIDE]
+covered = labels != bg.OUTSIDE  # include the boundary
+```
+
+Counter-clockwise rings have positive signed area. Reversing the vertices
+changes the sign and leaves the labels unchanged.
+
 ## Cast rays at a mesh
 
 Build a bounding volume hierarchy (`BVH`) once and reuse it for batches of queries.
@@ -79,7 +98,7 @@ The [development guide](docs/development.md) covers the project layout, optional
 cross-checks and wheel builds.
 
 - **C** — `make lib` builds the shared library and generates `build/geo.h`. [C ABI](docs/c-abi.md)
-- **Blood** — Use `incantation.triangulation` and `incantation.bvh` directly. [CLI example](examples/cli)
+- **Blood** — Use `incantation.geometry`, `incantation.triangulation` and `incantation.bvh` directly. [CLI example](examples/cli)
 - **Numerics** — `orient2d` and `incircle` return exact signs within the supported range.
   Mesh queries use double precision. [Limits and degenerate inputs](docs/robustness.md) · [Benchmarks](docs/benchmarks.md)
 

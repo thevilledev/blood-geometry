@@ -9,6 +9,14 @@ Lock {
       path: "pkg/bvh"
     }
     LockedDep {
+      name: "incantation.geometry"
+      url: "https://github.com/thevilledev/blood-incantation.git"
+      version: "0.1.0"
+      commit: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+      hash: "blake3:723451f1561d12c3750046a36b5d38cbd15a7bbac12221c971eb30c6d6187840"
+      path: "pkg/geometry"
+    }
+    LockedDep {
       name: "incantation.triangulation"
       url: "https://github.com/thevilledev/blood-incantation.git"
       version: "0.1.0"

@@ -28,7 +28,7 @@ help:
 	@echo "make clean   - remove build output"
 	@echo "Set BLOOD_CPU=generic for a library that runs on any 64-bit CPU."
 
-# package.lock pins both Incantation packages.
+# package.lock pins the Incantation packages.
 deps:
 	$(BLOOD) pkg fetch
 

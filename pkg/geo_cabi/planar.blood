@@ -1,0 +1,57 @@
+namespace geo_cabi
+
+// Incantation's planar kernels take structured points. Convert only after the
+// binding's stricter coordinate, shape and output checks have succeeded.
+priv fn points2(xy: [f64]) -> Vec<incantation.geometry.Point> {
+    let points: Vec<incantation.geometry.Point> = Vec.with_capacity(xy.len() / 2)
+    for i: u64 in 0..xy.len() / 2 {
+        points.push(incantation.geometry.Point { x: xy[2 * i], y: xy[2 * i + 1] })
+    }
+    move points
+}
+
+/// Signed area in squared coordinate units. The last edge closes implicitly.
+@export("geo_signed_area")
+pub fn c_signed_area(ring: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    let r = check_points2(ring, mut info)
+    if r != OK { return r }
+    if out.is_empty() {
+        info[0] = 1
+        return ERR_OUTPUT
+    }
+    let .Some(area) = incantation.geometry.signed_area(points2(ring)) else { return ERR_RANGE }
+    out[0] = area
+    info[0] = 1
+    OK
+}
+
+/// Even-odd classification against one ring. 0 outside, 1 boundary, 2 inside.
+@export("geo_locate_ring")
+pub fn c_locate_ring(ring: [f64], queries: [f64], mut out: [i8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    info[1] = 0
+    let r = check_points2(ring, mut info)
+    if r != OK { return r }
+    let q = check_points2(queries, mut info)
+    if q != OK {
+        info[1] = 1
+        return q
+    }
+    let n = queries.len() / 2
+    if out.len() < n {
+        info[0] = n
+        return ERR_OUTPUT
+    }
+    let vertices = points2(ring)
+    for i: u64 in 0..n {
+        let p = incantation.geometry.Point { x: queries[2 * i], y: queries[2 * i + 1] }
+        let .Some(location) = incantation.geometry.locate(vertices, p) else { return ERR_RANGE }
+        out[i] = match location {
+            .Outside => 0
+            .Boundary => 1
+            .Inside => 2
+        }
+    }
+    info[0] = n
+    OK
+}

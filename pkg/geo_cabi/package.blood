@@ -1,9 +1,18 @@
-/// `geo_cabi`: the C ABI over Incantation triangulation and BVH. Every exported symbol starts with `geo_`.
+/// The C ABI over Incantation. Every exported symbol starts with `geo_`.
 Package {
     name: "geo_cabi"
     src: "."
     caps: [.Scheduler]
     deps: [
+        Dep {
+            name: "incantation.geometry"
+            source: .Git {
+                url: "https://github.com/thevilledev/blood-incantation.git"
+                rev: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+                path: "pkg/geometry"
+            }
+            caps: []
+        }
         Dep {
             name: "incantation.triangulation"
             source: .Git {
