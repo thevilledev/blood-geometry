@@ -1,0 +1,14 @@
+namespace geo_cabi
+
+/// The packed reference checks every input before reporting a row error.
+/// Scan compact sources in logical order only when a worker reports failure.
+priv fn bad_field(p: incantation.broadcast.Plan, field: u64, data: [f64],
+        width: u64, stride: u64, column: u64) -> u64 {
+    for row: u64 in 0..p.count {
+        let start = p.offset(field,row)*width
+        for j: u64 in 0..width {
+            if !data[start+j].is_finite() { return row*stride+column+j }
+        }
+    }
+    std.u64.MAX
+}
