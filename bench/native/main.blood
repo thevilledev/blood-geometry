@@ -24,10 +24,10 @@ priv fn report(label: str, k: u64, start: u64) needs { std.sys.Stdio } fails { s
     if k > 0 { std.sys.Stdio.write_out("$label $ns\n")? }
 }
 
-priv fn orbit() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+priv fn orbit(label: str) needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
     let rv: Vec<f64> = [7000.0,-550.0,1100.0,0.5,7.7,1.2]
-    let times = read_values("times")?
-    let expected = read_values("states")?
+    let times = read_values("$label-times")?
+    let expected = read_values("$label-states")?
     let exact = read_values("exact")?
     let out: Vec<f64> = Vec.filled(6*times.len(),0.0)
     for k: u64 in 0..10 {
@@ -51,8 +51,9 @@ priv fn orbit() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
                 }
             }
         }
-        report("sparse",k,start)?
+        report(label,k,start)?
         check_values(out,expected)
+        if label == "dense" { continue }
         let independent = std.perf.now_ns()
         let .Some(p) = incantation.orbit.prepare(rv,398600.4418) else { assert false; return }
         for j in 0..times.len() { assert p.at(times[j],mut out[6*j..6*j+6]) }
@@ -66,6 +67,10 @@ priv fn ray(label: str) needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoEr
     let raw = read_values("$label-faces")?
     let o = read_values("origins")?
     let d = read_values("dirs")?
+    let origins = read_values("moving-origins")?
+    let dirs = read_values("moving-dirs")?
+    let margin = read_values("margin")?
+    let moving = read_values("$label-moving")?
     let expected = read_values("$label-expected")?
     let f: Vec<u32> = Vec.with_capacity(raw.len())
     for i in 0..raw.len() { f.push(raw[i].to_u32()) }
@@ -76,16 +81,38 @@ priv fn ray(label: str) needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoEr
     let order: Vec<u32> = Vec.filled(n,0)
     let nodes = incantation.bvh.bvh_build(v,f,mut boxes,mut links,mut order)
     let out: Vec<f64> = Vec.filled(expected.len(),0.0)
+    let plan: Vec<f64> = Vec.filled(o.len()/3*incantation.bvh.RAY_PLAN_WIDTH,0.0)
+    let setup = "$label-setup"
+    let direct = "$label-direct"
+    let prepared = "$label-prepared"
+    for k: u64 in 0..10 {
+        let start = std.perf.now_ns()
+        incantation.bvh.bvh_prepare_rays(v,f,boxes[0..6*nodes],links[0..2*nodes],order,
+            o,d,margin[0],margin[0],mut plan)
+        report(setup,k,start)?
+    }
     for k: u64 in 0..10 {
         let start = std.perf.now_ns()
         incantation.bvh.bvh_ray_cast_batch(v,f,boxes[0..6*nodes],links[0..2*nodes],order,o,d,mut out)
         report(label,k,start)?
         check_values(out,expected)
+        let x = origins[k*o.len()..(k+1)*o.len()]
+        let y = dirs[k*d.len()..(k+1)*d.len()]
+        let want = moving[k*expected.len()..(k+1)*expected.len()]
+        let fresh = std.perf.now_ns()
+        incantation.bvh.bvh_ray_cast_batch(v,f,boxes[0..6*nodes],links[0..2*nodes],order,x,y,mut out)
+        report(direct,k,fresh)?
+        check_values(out,want)
+        let query = std.perf.now_ns()
+        incantation.bvh.bvh_ray_cast_prepared_batch(v,f,boxes[0..6*nodes],links[0..2*nodes],order,x,y,plan,mut out)
+        report(prepared,k,query)?
+        check_values(out,want)
     }
 }
 
 pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
-    orbit()?
+    orbit("sparse")?
+    orbit("dense")?
     ray("1k")?
     ray("100k")?
     ray("1M")?

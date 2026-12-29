@@ -54,3 +54,32 @@ test "shared vector and bounds need one or N rows" {
     assert c_bvh_occluded_broadcast(v, f, b.boxes, b.links, b.order, o, d, lo, hi, mut out, mut i) == OK
     assert i[0] == 3 && out == [0u8, 1u8, 1u8, 99u8]
 }
+
+test "ray plans validate capacity and leave the caller's extra space untouched" {
+    let v = tetra_verts()
+    let f = tetra_faces()
+    let b = build(v, f)
+    let o: Vec<f64> = [0.25, 0.25, 1.5, 2.0, 0.0, 1.0]
+    let d: Vec<f64> = [0.0, 0.0, -1.0]
+    let n = 2*incantation.bvh.RAY_PLAN_WIDTH
+    let plan: Vec<f64> = Vec.filled(n+1, 77.0)
+    let i = info()
+    assert c_bvh_prepare_rays(v,f,b.boxes,b.links,b.order,o,d,-0.1,0.0,mut plan,mut i) == ERR_RANGE
+    assert c_bvh_prepare_rays(v,f,b.boxes,b.links,b.order,o,d,0.1,0.0,mut plan[0..n-1],mut i) == ERR_OUTPUT
+    assert i[0] == n && plan[0] == 77.0
+    assert c_bvh_prepare_rays(v,f,b.boxes,b.links,b.order,o,d,0.1,0.0,mut plan,mut i) == OK
+    assert i[0] == n && plan[n] == 77.0
+    let t: Vec<f64> = Vec.filled(3, 77.0)
+    let ids: Vec<i64> = Vec.filled(3, 77)
+    let w: Vec<f64> = Vec.filled(7, 77.0)
+    let p: Vec<f64> = Vec.filled(7, 77.0)
+    o[2] = 1.5625
+    assert c_bvh_ray_hits_prepared(v,f,b.boxes,b.links,b.order,o,d,plan[0..n-1],
+        mut t,mut ids,mut w,mut p,mut i) == ERR_SHAPE
+    assert t[0] == 77.0
+    assert c_bvh_ray_hits_prepared(v,f,b.boxes,b.links,b.order,o,d,plan[0..n],
+        mut t,mut ids,mut w,mut p,mut i) == OK
+    assert i[0] == 2 && t[0] == 1.0625 && t[1] == std.f64.INFINITY && t[2] == 77.0
+    assert ids == [3i64,-1i64,77i64]
+    assert w[6] == 77.0 && p[6] == 77.0
+}

@@ -23,6 +23,33 @@ priv fn ray_vector(xyz: [f64], index: u64) -> incantation.bvh.Point3 {
     incantation.bvh.Point3 { x: xyz[i], y: xyz[i + 1], z: xyz[i + 2] }
 }
 
+/// Write RAY_PLAN_WIDTH doubles per row. The plan is opaque and tied to
+/// the supplied mesh and hierarchy. A refit requires a new plan.
+@export("geo_bvh_prepare_rays")
+pub fn c_bvh_prepare_rays(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], radius: f64, spread: f64, mut plan: [f64], mut info: [u64],
+) -> i32 {
+    let n = std.num.max(origins.len(),dirs.len())/3
+    let code = ray_rows(verts,faces,boxes,links,order,origins,dirs,n,mut info)
+    if code != OK { return code }
+    if !(radius >= 0.0 && radius.is_finite() && spread >= 0.0 && spread.is_finite()) { return ERR_RANGE }
+    let width = incantation.bvh.RAY_PLAN_WIDTH
+    if n > std.u64.MAX/(8*width) { return ERR_TOO_MANY }
+    info[0] = n*width
+    if plan.len() < n*width { return ERR_OUTPUT }
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut plan[0..n*width],width*QUERY_CHUNK) { index, mut chunk =>
+            for i: u64 in 0..chunk.len()/width {
+                let j = index*QUERY_CHUNK+i
+                incantation.bvh.prepare_ray(verts,faces,boxes,links,order,ray_vector(origins,j),
+                    ray_vector(dirs,j),radius,spread,mut chunk[i*width..(i+1)*width])
+            }
+        }
+    }
+    OK
+}
+
 /// As geo_bvh_ray_cast, with one or N origins/directions and separate
 /// contiguous arrays for t, face ID, three weights and hit XYZ.
 @export("geo_bvh_ray_hits")
@@ -31,6 +58,30 @@ pub fn c_bvh_ray_hits(
     origins: [f64], dirs: [f64], mut t: [f64], mut ids: [i64],
     mut bary: [f64], mut xyz: [f64], mut info: [u64],
 ) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        ray_hits(verts,faces,boxes,links,order,origins,dirs,[],mut t,mut ids,mut bary,mut xyz,mut info)
+    }
+}
+
+/// As geo_bvh_ray_hits with the unmodified plan for this mesh.
+@export("geo_bvh_ray_hits_prepared")
+pub fn c_bvh_ray_hits_prepared(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], plan: [f64], mut t: [f64], mut ids: [i64],
+    mut bary: [f64], mut xyz: [f64], mut info: [u64],
+) -> i32 {
+    let width = incantation.bvh.RAY_PLAN_WIDTH
+    if plan.len()%width != 0 || plan.len()/width != std.num.max(origins.len(),dirs.len())/3 { return ERR_SHAPE }
+    provide { std.tasks.PoolTasks } {
+        ray_hits(verts,faces,boxes,links,order,origins,dirs,plan,mut t,mut ids,mut bary,mut xyz,mut info)
+    }
+}
+
+priv fn ray_hits(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], plan: [f64], mut t: [f64], mut ids: [i64],
+    mut bary: [f64], mut xyz: [f64], mut info: [u64],
+) -> i32 needs { std.tasks.Tasks } {
     let n = std.num.max(origins.len(), dirs.len()) / 3
     let code = ray_rows(verts, faces, boxes, links, order, origins, dirs, n, mut info)
     if code != OK { return code }
@@ -40,15 +91,22 @@ pub fn c_bvh_ray_hits(
     if n > std.u64.MAX / 32 { return ERR_TOO_MANY }
     let miss = incantation.bvh.RayHit { t: std.f64.INFINITY, face: incantation.bvh.NO_FACE, w1: 0.0, w2: 0.0 }
     let hits: Vec<incantation.bvh.RayHit> = Vec.filled(n, miss)
-    let perm = incantation.bvh.ray_schedule(boxes, origins, dirs)
-    provide { std.tasks.PoolTasks } {
-        std.tasks.par_for_chunks_mut(mut hits, QUERY_CHUNK) { index, mut chunk =>
-            let todo: Vec<u32> = Vec.with_capacity(64)
-            for i: u64 in 0..chunk.len() {
-                let row = index * QUERY_CHUNK + i
-                let j = if perm.len() == 0 { row } else { perm[row].to_u64() }
-                chunk[i] = incantation.bvh.bvh_ray_cast(verts, faces, boxes, links, order,
-                    ray_vector(origins, j), ray_vector(dirs, j), mut todo)
+    let width = incantation.bvh.RAY_PLAN_WIDTH
+    let perm: Vec<u32> = if plan.len() == 0 {
+        incantation.bvh.ray_schedule(boxes, origins, dirs)
+    } else { Vec.new() }
+    std.tasks.par_for_chunks_mut(mut hits, QUERY_CHUNK) { index, mut chunk =>
+        let todo: Vec<u32> = Vec.with_capacity(64)
+        for i: u64 in 0..chunk.len() {
+            let row = index * QUERY_CHUNK + i
+            let j = if perm.len() == 0 { row } else { perm[row].to_u64() }
+            let o = ray_vector(origins,j)
+            let d = ray_vector(dirs,j)
+            chunk[i] = if plan.len() == 0 {
+                incantation.bvh.bvh_ray_cast(verts,faces,boxes,links,order,o,d,mut todo)
+            } else {
+                incantation.bvh.prepared_hit(verts,faces,boxes,links,order,o,d,
+                    plan[j*width..(j+1)*width],mut todo)
             }
         }
     }

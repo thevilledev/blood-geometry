@@ -131,6 +131,8 @@ out of bounds if the contents are damaged; run `geo_bvh_check` once on arrays fr
 untrusted source.
 
 See [bounded rays and refitting](rays.md#c-interface) for visibility and vertex motion.
+[Prepared first hits](rays.md#prepared-first-hits) describes the two exports
+for repeated queries, `geo_bvh_prepare_rays` and `geo_bvh_ray_hits_prepared`.
 
 ### Packed rectangle index
 

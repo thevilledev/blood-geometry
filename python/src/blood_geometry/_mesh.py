@@ -106,6 +106,42 @@ def _ray_bound(value, name):
     return np.asarray(array, dtype=np.float64)
 
 
+class RayPlan:
+    """Candidate triangles for a batch of rays on one immutable BVH.
+
+    Create this with :meth:`BVH.prepare_rays`. Each call can change both
+    inputs. Rays leaving their prepared region use ordinary traversal.
+    """
+
+    __slots__ = ("_tree", "_data", "_shape")
+
+    def __init__(self, tree: "BVH", origins: ArrayLike, directions: ArrayLike, *,
+                 origin_margin: float = 0.0, direction_margin: float = 0.0) -> None:
+        o, d, self._shape = _rays(origins, directions)
+        radius, spread = float(origin_margin), float(direction_margin)
+        if not (np.isfinite(radius) and radius >= 0 and np.isfinite(spread) and spread >= 0):
+            raise ValueError("ray margins must be finite and nonnegative")
+        self._tree = tree
+        self._data = np.empty(self._shape + (31,), dtype=np.float64)
+        code, info = _native.call("geo_bvh_prepare_rays", *tree._mesh(), o, d, radius, spread, self._data)
+        _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
+        if code != _native.OK:
+            raise _native.unexpected("geo_bvh_prepare_rays", code)
+        self._data.flags.writeable = False
+
+    @property
+    def nbytes(self) -> int:
+        """Plan storage in bytes, excluding the shared BVH."""
+        return self._data.nbytes
+
+    def ray_cast(self, origins: ArrayLike, directions: ArrayLike) -> RayHits:
+        """Recompute first hits for rays with the original broadcast shape."""
+        o, d, lead = _rays(origins, directions)
+        if lead != self._shape:
+            raise ValueError(f"expected rays with broadcast shape {self._shape}, got {lead}")
+        return self._tree._ray_hits(o, d, lead, self._data)
+
+
 class BVH:
     """A bounding volume hierarchy over a triangle mesh, for fast spatial queries.
 
@@ -264,6 +300,17 @@ class BVH:
     def _mesh(self):
         return self._vertices, self._faces, self._boxes, self._links, self._order
 
+    def prepare_rays(self, origins: ArrayLike, directions: ArrayLike, *,
+                     origin_margin: float = 0.0, direction_margin: float = 0.0) -> RayPlan:
+        """Prepare repeated first-hit queries on this mesh.
+
+        Margins are absolute per-component changes from each initial ray.
+        Use the original units of the input vectors. Larger margins can
+        increase the number of candidates. Zero permits a fixed input.
+        """
+        return RayPlan(self, origins, directions, origin_margin=origin_margin,
+                       direction_margin=direction_margin)
+
     def ray_cast(self, origins: ArrayLike, directions: ArrayLike) -> RayHits:
         """Finds the first triangle each ray hits.
 
@@ -285,14 +332,19 @@ class BVH:
             ValueError: if a shape is wrong or a number is not finite.
         """
         o, d, lead = _rays(origins, directions)
+        return self._ray_hits(o, d, lead)
+
+    def _ray_hits(self, o, d, lead, plan=None) -> RayHits:
         t = np.empty(lead, dtype=np.float64)
         face = np.empty(lead, dtype=np.int64)
         bary = np.empty(lead + (3,), dtype=np.float64)
         position = np.empty_like(bary)
-        code, info = _native.call("geo_bvh_ray_hits", *self._mesh(), o, d, t, face, bary, position)
+        name = "geo_bvh_ray_hits" if plan is None else "geo_bvh_ray_hits_prepared"
+        extra = () if plan is None else (plan,)
+        code, info = _native.call(name, *self._mesh(), o, d, *extra, t, face, bary, position)
         _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
         if code != _native.OK:
-            raise _native.unexpected("geo_bvh_ray_hits", code)
+            raise _native.unexpected(name, code)
         return RayHits(t=t, face=face, barycentric=bary, position=position)
 
     def occluded(

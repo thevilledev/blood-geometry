@@ -29,6 +29,26 @@ of that broadcast shape. A zero direction always misses. A lower bound
 must be finite and nonnegative. An upper bound may be infinite and must
 be at least as large as the lower bound.
 
+## Repeated first hits
+
+For many batches of slightly changing rays on one mesh, use
+`plan = tree.prepare_rays(origins, directions, origin_margin=dr, direction_margin=ds)`.
+Then call `plan.ray_cast(new_origins, new_directions)` with the same broadcast
+shape. The result has the same fields and bits as `tree.ray_cast` on those
+new inputs. The plan retains the original tree and candidate triangles.
+It recomputes intersections on every call.
+
+Each margin is a finite nonnegative limit on the change in each component
+from the **initial** ray, in the vector's own units. Both default to zero.
+Use small margins that cover typical motion. Rays outside the region,
+ambiguous ties and candidate overflows automatically use ordinary traversal.
+Wide margins can eliminate the speedup.
+
+`plan.nbytes` is 248 bytes per ray, excluding the tree. Preparing a batch
+costs several casts. See the [measured break-even points](bench.md).
+After a refit, prepare a new plan for the returned tree. The old plan
+continues to query the original mesh.
+
 ## Moving vertices
 
 Use `refit` when the vertex positions change between frames but the triangle
@@ -86,3 +106,17 @@ bounds gives the batch size. Each of these inputs must have one row or the
 batch size. For an empty batch, supply empty ray and bound slices.
 `info[0]` gives the batch size on success or `ERR_OUTPUT`. Python handles
 partial broadcasts across multiple axes before calling these exports.
+
+### Prepared first hits
+
+`geo_bvh_prepare_rays(verts, faces, boxes, links, order, origins, dirs, radius, spread, plan, info)`
+takes the same vector layouts as `geo_bvh_ray_hits`. The two scalar doubles
+are the origin and direction margins. Negative or nonfinite margins return
+`ERR_RANGE`. On success or `ERR_OUTPUT`, `info[0]` gives the required number
+of doubles, currently 31 per ray. Extra output capacity is untouched.
+
+`geo_bvh_ray_hits_prepared(verts, faces, boxes, links, order, origins, dirs, plan, t, ids, bary, xyz, info)`
+takes the exact plan prefix written above and returns the same fields as
+`geo_bvh_ray_hits`. Use the same ray count. Only the length of the opaque
+buffer is checked. Keep it unchanged and use it only with the same library,
+mesh and hierarchy. A refit or rebuild invalidates it.
