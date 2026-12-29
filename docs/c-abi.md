@@ -9,6 +9,8 @@ blood build geo_cabi --release --emit cdylib --rt-prefix geo \
     --emit-header build/geo.h -o libblood_geometry.so
 ```
 
+See [geographic conversions and line clipping](maps.md#c-interface) for map exports.
+
 ## Rules
 
 1. **Every symbol starts with `geo_`.** The runtime is built with `--rt-prefix geo`, so the

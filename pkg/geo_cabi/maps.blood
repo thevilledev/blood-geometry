@@ -1,0 +1,187 @@
+namespace geo_cabi
+
+priv fn ll(rows: [f64], i: u64) -> incantation.geodesy.LonLat {
+    incantation.geodesy.LonLat { lon: rows[i], lat: rows[i + 1] }
+}
+
+priv fn check_world(rows: [f64], inverse: bool, tiles: bool, mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || rows.len() % 2 != 0 { return ERR_SHAPE }
+    let east = if inverse { incantation.geodesy.EXTENT } else { 180.0 }
+    let north = if inverse { incantation.geodesy.EXTENT }
+        else if tiles { incantation.geodesy.MAX_LAT } else { 90.0 }
+    for i: u64 in 0..rows.len() {
+        let limit = if i % 2 == 0 { east } else { north }
+        if !(rows[i].abs() <= limit) {
+            info[0] = i
+            return if rows[i].is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
+        }
+    }
+    OK
+}
+
+@export("geo_lonlat_to_mercator")
+pub fn c_lonlat_to_mercator(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    let code = check_world(rows, false, true, mut info)
+    if code != OK { return code }
+    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
+    for i: u64 in 0..rows.len() / 2 {
+        let .Some(p) = incantation.geodesy.mercator(ll(rows, 2 * i)) else { return ERR_RANGE }
+        out[2 * i] = p.x
+        out[2 * i + 1] = p.y
+    }
+    info[0] = rows.len() / 2
+    OK
+}
+
+@export("geo_mercator_to_lonlat")
+pub fn c_mercator_to_lonlat(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    let code = check_world(rows, true, true, mut info)
+    if code != OK { return code }
+    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
+    for i: u64 in 0..rows.len() / 2 {
+        let xy = incantation.geodesy.XY { x: rows[2 * i], y: rows[2 * i + 1] }
+        let .Some(p) = incantation.geodesy.inverse_mercator(xy) else { return ERR_RANGE }
+        out[2 * i] = p.lon
+        out[2 * i + 1] = p.lat
+    }
+    info[0] = rows.len() / 2
+    OK
+}
+
+@export("geo_tile_bounds")
+pub fn c_tile_bounds(z: u32, x: u32, y: u32, mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let .Some(b) = incantation.geodesy.tile_bounds(z.to_u64(), x.to_u64(), y.to_u64()) else { return ERR_RANGE }
+    if out.len() < 4 { info[0] = 4; return ERR_OUTPUT }
+    out[0] = b.west
+    out[1] = b.south
+    out[2] = b.east
+    out[3] = b.north
+    info[0] = 4
+    OK
+}
+
+priv fn write_part(mut out: [f64], i: u64, part: incantation.geodesy.Segment) {
+    out[4 * i] = part.a.lon
+    out[4 * i + 1] = part.a.lat
+    out[4 * i + 2] = part.b.lon
+    out[4 * i + 3] = part.b.lat
+}
+
+/// One required part and one optional part per input segment. The fixed
+/// layout preserves row identity without allocating a variable-length list.
+@export("geo_split_antimeridian")
+pub fn c_split_antimeridian(lines: [f64], mut parts: [f64], mut counts: [u64], mut info: [u64]) -> i32 {
+    if lines.len() % 4 != 0 { return ERR_SHAPE }
+    let code = check_world(lines, false, false, mut info)
+    if code != OK { return code }
+    let n = lines.len() / 4
+    if counts.len() < n || parts.len() < 8 * n {
+        info[0] = 8 * n
+        info[1] = n
+        return ERR_OUTPUT
+    }
+    for i: u64 in 0..n {
+        let .Some(pair) = incantation.geodesy.split_antimeridian(ll(lines, 4 * i), ll(lines, 4 * i + 2))
+            else { return ERR_RANGE }
+        let (first, extra) = pair
+        write_part(mut parts, 2 * i, first)
+        counts[i] = 1
+        if extra is .Some(second) {
+            write_part(mut parts, 2 * i + 1, second)
+            counts[i] = 2
+        }
+    }
+    info[0] = n
+    OK
+}
+
+priv fn planar_point(rows: [f64], i: u64) -> incantation.geometry.Point {
+    incantation.geometry.Point { x: rows[i], y: rows[i + 1] }
+}
+
+@export("geo_clip_lines")
+pub fn c_clip_lines(lines: [f64], bounds: [f64], mut out: [f64], mut valid: [i8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || lines.len() % 4 != 0 || bounds.len() != 4 { return ERR_SHAPE }
+    info[1] = 0
+    let r = check_coords(lines, mut info)
+    if r != OK { return r }
+    let b = check_coords(bounds, mut info)
+    if b != OK { info[1] = 1; return b }
+    let lo = planar_point(bounds, 0)
+    let hi = planar_point(bounds, 2)
+    if lo.x > hi.x || lo.y > hi.y { info[0] = 0; return ERR_BOUNDS }
+    let n = lines.len() / 4
+    if out.len() < lines.len() || valid.len() < n {
+        info[0] = lines.len()
+        info[1] = n
+        return ERR_OUTPUT
+    }
+    for i: u64 in 0..n {
+        let j = 4 * i
+        let line = incantation.geometry.Segment { a: planar_point(lines, j), b: planar_point(lines, j + 2) }
+        let .Some(hit) = incantation.geometry.clip_segment(line, lo, hi) else { return ERR_RANGE }
+        if hit is .Some(s) {
+            valid[i] = 1
+            out[j] = s.a.x
+            out[j + 1] = s.a.y
+            out[j + 2] = s.b.x
+            out[j + 3] = s.b.y
+        } else {
+            valid[i] = 0
+            for k: u64 in j..j + 4 { out[k] = std.f64.NAN }
+        }
+    }
+    info[0] = n
+    OK
+}
+
+priv fn write_xyz(mut out: [f64], i: u64, p: incantation.geodesy.XYZ) {
+    out[i] = p.x
+    out[i + 1] = p.y
+    out[i + 2] = p.z
+}
+
+priv fn check_geodetic(rows: [f64], mut info: [u64]) -> i32 {
+    if rows.len() % 3 != 0 { return ERR_SHAPE }
+    let code = check_reach(rows, mut info)
+    if code != OK { return code }
+    for i: u64 in 0..rows.len() / 3 {
+        if rows[3 * i].abs() > 180.0 { info[0] = 3 * i; return ERR_RANGE }
+        if rows[3 * i + 1].abs() > 90.0 { info[0] = 3 * i + 1; return ERR_RANGE }
+    }
+    OK
+}
+
+@export("geo_geodetic_to_ecef")
+pub fn c_geodetic_to_ecef(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let r = check_geodetic(rows, mut info)
+    if r != OK { return r }
+    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
+    for i: u64 in 0..rows.len() / 3 {
+        let .Some(p) = incantation.geodesy.ecef(ll(rows, 3 * i), rows[3 * i + 2]) else { return ERR_RANGE }
+        write_xyz(mut out, 3 * i, p)
+    }
+    info[0] = rows.len() / 3
+    OK
+}
+
+@export("geo_ecef_to_enu")
+pub fn c_ecef_to_enu(rows: [f64], origin: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || rows.len() % 3 != 0 || origin.len() != 3 { return ERR_SHAPE }
+    info[1] = 0
+    let r = check_reach(rows, mut info)
+    if r != OK { return r }
+    let o = check_geodetic(origin, mut info)
+    if o != OK { info[1] = 1; return o }
+    if out.len() < rows.len() { info[0] = rows.len(); return ERR_OUTPUT }
+    let .Some(frame) = incantation.geodesy.Frame.new(ll(origin, 0), origin[2]) else { return ERR_RANGE }
+    for i: u64 in 0..rows.len() / 3 {
+        let p = incantation.geodesy.XYZ { x: rows[3 * i], y: rows[3 * i + 1], z: rows[3 * i + 2] }
+        let .Some(q) = frame.to_enu(p) else { return ERR_RANGE }
+        write_xyz(mut out, 3 * i, q)
+    }
+    info[0] = rows.len() / 3
+    OK
+}

@@ -19,6 +19,15 @@ import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
 from . import _native
+from ._maps import (
+    clip_lines,
+    ecef_to_enu,
+    geodetic_to_ecef,
+    lonlat_to_mercator,
+    mercator_to_lonlat,
+    split_antimeridian,
+    tile_bounds,
+)
 from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
 from ._boxes import BoxIndex
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
@@ -38,12 +47,19 @@ __all__ = [
     "OUTSIDE",
     "RayHits",
     "constrained_delaunay",
+    "clip_lines",
     "convex_hull",
     "delaunay",
+    "ecef_to_enu",
+    "geodetic_to_ecef",
     "incircle",
     "locate_ring",
+    "lonlat_to_mercator",
+    "mercator_to_lonlat",
     "merge_vertices",
     "orient2d",
+    "split_antimeridian",
+    "tile_bounds",
     "signed_area",
     "triangulate_polygon",
 ]

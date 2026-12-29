@@ -24,7 +24,7 @@ classifiers = [
 
 [project.optional-dependencies]
 test = ["pytest>=7", "hypothesis>=6"]
-crosscheck = ["scipy", "shapely", "trimesh"]
+crosscheck = ["scipy", "shapely", "trimesh", "pyproj"]
 
 [tool.setuptools]
 package-dir = { "" = "src" }
