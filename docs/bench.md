@@ -30,11 +30,24 @@ The packed baseline runs serially at either setting.
 | [Singleton matrix](../bench/broadcast.json) | 34.407 → 3.352 | 10.26× | 34.477 → 1.918 | 17.97× |
 | Repeated origin and plane | 38.925 → 1.997 | 19.49× | 38.749 → 0.900 | 43.04× |
 | Repeated observer and axes | 83.724 → 4.736 | 17.68× | 83.770 → 0.949 | 88.30× |
+| [2D points, rows](../bench/row_affine.json) | 23.881 → 3.490 | 6.84× | 23.807 → 1.669 | 14.27× |
+| 2D vectors, rows | 23.629 → 3.650 | 6.47× | 23.607 → 1.671 | 14.12× |
+| 3D points, rows | 34.858 → 5.559 | 6.27× | 34.728 → 2.505 | 13.86× |
+| 3D vectors, rows | 34.227 → 5.959 | 5.74× | 34.226 → 2.419 | 14.15× |
+| 2D points, grid | 24.068 → 1.979 | 12.16× | 24.022 → 1.213 | 19.81× |
+| 2D vectors, grid | 23.693 → 1.975 | 12.00× | 23.631 → 1.226 | 19.27× |
+| 3D points, grid | 34.410 → 3.372 | 10.21× | 34.346 → 1.801 | 19.07× |
+| 3D vectors, grid | 33.955 → 3.364 | 10.09× | 33.947 → 1.796 | 18.90× |
 
 The first three cases use a 3D matrix with a leading singleton axis,
 rays with a repeated origin and singleton plane point, and a repeated
 observer with singleton axes. The repeated fields are zero-stride NumPy
 views. Geometry can read each constant item once per chunk.
+
+**Rows** pair one million independently generated items in order.
+**Grids** combine batches of shape `(1000, 1)` and `(1, 1000)` to
+produce one million results without constructing expanded operands.
+Affine grids vary matrices down rows and points or vectors across columns.
 
 The [runner](../bench/spatial_batches.py) uses the [same machine and
 software](#reproduce) as the shared-input study. It starts fresh processes
@@ -50,6 +63,7 @@ git worktree add --detach ../geometry-broadcast-base 2e1bc37
 make -C ../geometry-broadcast-base deps lib
 make deps lib
 python bench/spatial_batches.py broadcast --baseline ../geometry-broadcast-base --json build/broadcast.json
+python bench/spatial_batches.py row-affine --baseline ../geometry-broadcast-base --json build/row_affine.json
 ```
 
 ## Shared spatial inputs

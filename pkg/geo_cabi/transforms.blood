@@ -131,3 +131,61 @@ priv fn transform_shared(matrix: [f64], src: [f64], vector: bool,
     info[0] = src.len()/d
     OK
 }
+
+/// Matrix and coordinate batch shapes are padded to the same rank.
+@export("geo_transform_points_broadcast")
+pub fn c_transform_points_broadcast(dim: u32, matrices: [f64], src: [f64], shapes: [u64],
+        mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        transform_rows(dim.to_u64(),matrices,src,shapes,false,mut out,mut info)
+    }
+}
+
+@export("geo_transform_vectors_broadcast")
+pub fn c_transform_vectors_broadcast(dim: u32, matrices: [f64], src: [f64], shapes: [u64],
+        mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        transform_rows(dim.to_u64(),matrices,src,shapes,true,mut out,mut info)
+    }
+}
+
+priv fn transform_rows(d: u64, matrices: [f64], src: [f64], shapes: [u64], vector: bool,
+        mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
+    if info.len() < INFO_LEN || (d != 2 && d != 3) { return ERR_SHAPE }
+    let w = d*(d+1)
+    if matrices.len()%w != 0 || src.len()%d != 0 { return ERR_SHAPE }
+    let .Some(p) = incantation.broadcast.plan(shapes,[matrices.len()/w,src.len()/d])
+        else { return ERR_SHAPE }
+    if p.count > std.u64.MAX/(w+d) { return ERR_TOO_MANY }
+    info[0] = p.count*d
+    if out.len() < info[0] { return ERR_OUTPUT }
+    if p.count == 0 { return OK }
+    let step = 4096*d
+    let staged: Vec<f64> = Vec.filled(p.count*d,0.0)
+    let failed = std.sync.Atomic.new(false)
+    std.tasks.par_for_chunks_mut(mut staged[0..p.count*d],step) { index, mut chunk =>
+        let i: u64 = 0
+        while i < chunk.len()/d {
+            let row = index*4096+i
+            let n = p.span(row,chunk.len()/d-i)
+            let (a,b) = p.range(0,row,n)
+            let (c,e) = p.range(1,row,n)
+            if !incantation.transform.apply_rows(d,matrices[w*a..w*b],src[d*c..d*e],
+                    vector,mut chunk[d*i..d*(i+n)]) {
+                failed.store(true,.Relaxed)
+                break
+            }
+            i += n
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        let bad = std.num.min(bad_field(p,0,matrices,w,w+d,0),bad_field(p,1,src,d,w+d,w))
+        if bad != std.u64.MAX { info[0] = bad; return ERR_NOT_FINITE }
+        for i: u64 in 0..staged.len() {
+            if !staged[i].is_finite() { info[0] = i/d; return ERR_RANGE }
+        }
+    }
+    for i: u64 in 0..staged.len() { out[i] = staged[i] }
+    info[0] = p.count
+    OK
+}

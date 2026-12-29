@@ -43,8 +43,8 @@ order. See [the batch conventions](transforms.md#batch-conventions).
 ## One matrix for many points or vectors
 
 Pass a single matrix of shape `(2, 3)` or `(3, 4)` to use the shared
-path. Python preserves the leading axes of the points or vectors. Batched
-matrices and older native libraries use the packed exports above.
+path. Python preserves the leading axes of the points or vectors.
+Older native libraries use the packed exports above.
 
 C callers can use `geo_transform_points_shared(matrix, src, out, info)`
 and `geo_transform_vectors_shared(matrix, src, out, info)`. Pass each
@@ -53,3 +53,16 @@ doubles selects pairs or triples in `src` and `out`. Vectors ignore the
 translation. The same [batch conventions](#batch-conventions) apply,
 including validation of the translation. A nonfinite index refers to
 the equivalent packed rows. The caller's output is untouched on error.
+
+## Per-row and crossed transforms
+
+All four point and vector functions accept arbitrary broadcast-compatible
+leading axes. For example, 3D matrices of shape `(m, 1, 3, 4)` and points
+of shape `(1, n, 3)` produce `(m, n, 3)`. Two batches with the same
+leading shape are paired item by item.
+
+C callers can use `geo_transform_points_broadcast` and
+`geo_transform_vectors_broadcast`. Supply a `uint32_t` dimension of 2 or 3,
+then the matrix, coordinate, shape, output and info slices. Matrix and
+coordinate widths are unchanged. Output holds one pair or triple per
+result. The [broadcast conventions](c-abi.md#broadcast-batches) apply.

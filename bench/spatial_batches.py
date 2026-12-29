@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+from math import isqrt
 import os
 from pathlib import Path
 from statistics import median
@@ -47,8 +48,28 @@ def singleton(bg, n):
     yield "singleton_observer", bg.line_of_sight, (observer, xyz, np.ones((1, 3)))
 
 
+def layouts(n):
+    side = isqrt(n)
+    if side * side != n:
+        raise ValueError("use a square row count for crossed grids")
+    yield "rows", (n,), (n,)
+    yield "grid", (side, 1), (1, side)
+
+
+def row_affine(bg, n):
+    rng = np.random.default_rng(42)
+    for layout, a, b in layouts(n):
+        for d in (2, 3):
+            matrices = rng.normal(size=a + (d, d + 1))
+            points = rng.normal(size=b + (d,))
+            for kind in ("points", "vectors"):
+                op = f"transform_{kind}{d}d"
+                yield f"{op}_{layout}", getattr(bg, op), (matrices, points)
+
+
 CASES = {"affine": affine, "ray-plane": ray_plane, "visibility": visibility,
-         "broadcast": singleton}
+         "broadcast": singleton,
+         "row-affine": row_affine}
 
 
 def worker(case, size, repeat, folder):
