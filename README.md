@@ -50,6 +50,9 @@ print(points[triangles].shape)  # (4, 3, 2)
 Both functions return indices into `points`. Use `points[triangles]` to get the
 coordinates, or index a matching array of colours or elevations the same way.
 For boundaries and holes, see the [triangulation notebook](examples/notebooks/02_triangulation.ipynb).
+Use [contour segments](docs/contours.md) to trace elevations across indexed
+triangles or [clipped Voronoi cells](docs/voronoi.md) to measure the area
+closest to each station in a rectangular window.
 
 ## Measure a parcel and classify samples
 

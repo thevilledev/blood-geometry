@@ -18,10 +18,11 @@ from typing import Literal, Sequence
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
+from ._contours import contour_segments
+from ._voronoi import voronoi_cells
 from . import _native
 from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
 from ._boxes import BoxIndex
-from ._contours import contour_segments
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
 
 __version__ = "0.2.0"
@@ -39,8 +40,9 @@ __all__ = [
     "OUTSIDE",
     "RayHits",
     "constrained_delaunay",
-    "contour_segments",
     "convex_hull",
+    "contour_segments",
+    "voronoi_cells",
     "delaunay",
     "incircle",
     "locate_ring",
