@@ -4,9 +4,11 @@
 Embree on the same seeded inputs at 1k, 100k and 1M, and writes
 [docs/benchmarks.md](../docs/benchmarks.md) and `bench/results.json`.
 
+Run from the repository root with the [development environment](../docs/development.md#set-up) active.
+
 ```sh
 make lib
-python -m pip install scipy shapely trimesh rtree embreex triangle
+uv pip install scipy shapely trimesh rtree embreex triangle
 python bench/run.py            # everything; roughly half an hour
 python bench/run.py --quick    # without the 1M size
 python bench/run.py -k delaunay
