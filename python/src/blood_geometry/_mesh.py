@@ -14,6 +14,7 @@ from ._native import GeometryError
 from ._sampling import _Interpolation
 
 _STATE_VERSION = 1
+_ERR_BAD_INTERVAL = -15
 
 
 @dataclass(frozen=True)
@@ -74,6 +75,29 @@ def _raise_for_numbers(code: int, info: NDArray[np.uint64], array: NDArray[np.fl
             f"zero or have a magnitude from {_native.MIN_COORD:g} to {_native.MAX_COORD:g}"
         )
     raise ValueError(f"{name}[{row}, {col}] is {value!r}: magnitudes above {_native.MAX_COORD:g} are not supported")
+
+
+def _rays(origins, directions, *bounds):
+    o = _native.as_f64(origins, "origins")
+    d = _native.as_f64(directions, "directions")
+    for array, name in ((o, "origins"), (d, "directions")):
+        if array.ndim == 0 or array.shape[-1] != 3:
+            raise ValueError(f"{name} must have shape (..., 3), not {array.shape}")
+    try:
+        lead = np.broadcast_shapes(o.shape[:-1], d.shape[:-1], *(b.shape for b in bounds))
+    except ValueError:
+        raise ValueError("the ray inputs do not broadcast together") from None
+    shape = lead + (3,)
+    o = np.require(np.broadcast_to(o, shape), requirements=["C", "A"]).reshape(-1, 3)
+    d = np.require(np.broadcast_to(d, shape), requirements=["C", "A"]).reshape(-1, 3)
+    return o, d, lead
+
+
+def _ray_bound(value, name):
+    array = np.asarray(value)
+    if array.dtype.kind not in "fiu":
+        raise ValueError(f"{name} must contain real numbers")
+    return np.asarray(array, dtype=np.float64)
 
 
 class BVH:
@@ -147,6 +171,29 @@ class BVH:
 
     def __repr__(self) -> str:
         return f"BVH(vertices={len(self._vertices)}, faces={len(self._faces)}, nodes={self.node_count})"
+
+    def refit(self, vertices: ArrayLike) -> "BVH":
+        """Return a new BVH for moved vertices with the same mesh connectivity.
+
+        Pass one row per original vertex, in the same order. Only vertex data
+        and node bounds change. The new hierarchy shares the read-only faces,
+        links and triangle order. Signed-distance normals are recomputed on
+        demand. The original hierarchy remains usable.
+        """
+        verts = _native.as_points(vertices, "vertices", 3)
+        if verts.shape != self._vertices.shape:
+            raise ValueError(f"vertices must have shape {self._vertices.shape}, not {verts.shape}")
+        verts = verts.copy()
+        boxes = np.empty_like(self._boxes)
+        code, info = _native.call("geo_bvh_refit", verts, self._faces, self._links, self._order, boxes)
+        _raise_for_numbers(code, info, verts, "vertices")
+        if code == _native.ERR_BAD_BVH:
+            raise ValueError("invalid BVH topology")
+        if code != _native.OK:
+            raise _native.unexpected("geo_bvh_refit", code)
+        updated = type(self).__new__(type(self))
+        updated._set(verts, self._faces, boxes, self._links, self._order)
+        return updated
 
     # -- storage ----------------------------------------------------------------------------
 
@@ -231,23 +278,12 @@ class BVH:
         Raises:
             ValueError: if a shape is wrong or a number is not finite.
         """
-        o = _native.as_f64(origins, "origins")
-        d = _native.as_f64(directions, "directions")
-        for array, name in ((o, "origins"), (d, "directions")):
-            if array.ndim == 0 or array.shape[-1] != 3:
-                raise ValueError(f"{name} must have shape (..., 3), not {array.shape}")
-        try:
-            shape = np.broadcast_shapes(o.shape, d.shape)
-        except ValueError:
-            raise ValueError(f"origins {o.shape} and directions {d.shape} do not broadcast together") from None
-        o = np.ascontiguousarray(np.broadcast_to(o, shape)).reshape(-1, 3)
-        d = np.ascontiguousarray(np.broadcast_to(d, shape)).reshape(-1, 3)
+        o, d, lead = _rays(origins, directions)
         out = np.empty((len(o), 4), dtype=np.float64)
         code, info = _native.call("geo_bvh_ray_cast", *self._mesh(), o, d, out)
         _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
         if code != _native.OK:
             raise _native.unexpected("geo_bvh_ray_cast", code)
-        lead = shape[:-1]
         t = out[:, 0].copy()
         face = out[:, 3].astype(np.int64)
         hit = face >= 0
@@ -263,6 +299,33 @@ class BVH:
             barycentric=bary.reshape(lead + (3,)),
             position=position.reshape(lead + (3,)),
         )
+
+    def occluded(
+        self, origins: ArrayLike, directions: ArrayLike, t_max: ArrayLike = np.inf, *, t_min: ArrayLike = 0.0
+    ) -> NDArray[np.bool_]:
+        """Test whether any triangle blocks each ray in the closed interval.
+
+        The position at ``t`` is ``origin + t * direction``. For a segment from
+        A to B, use ``occluded(A, B - A, t_max=1)``. Increase ``t_min`` to skip
+        a starting surface. Both sides count and a zero direction misses.
+
+        Origins and directions have shape ``(..., 3)``. The bounds broadcast
+        with their leading dimensions. Each ray needs a finite, nonnegative
+        lower bound and an upper bound at least as large, possibly infinity.
+        """
+        lo = _ray_bound(t_min, "t_min")
+        hi = _ray_bound(t_max, "t_max")
+        o, d, lead = _rays(origins, directions, lo, hi)
+        lo = np.require(np.broadcast_to(lo, lead), requirements=["C", "A"]).reshape(-1)
+        hi = np.require(np.broadcast_to(hi, lead), requirements=["C", "A"]).reshape(-1)
+        flags = np.empty(len(o), dtype=np.uint8)
+        code, info = _native.call("geo_bvh_occluded", *self._mesh(), o, d, lo, hi, flags)
+        _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
+        if code == _ERR_BAD_INTERVAL:
+            raise ValueError(f"ray {int(info[0])} requires finite t_min and 0 <= t_min <= t_max")
+        if code != _native.OK:
+            raise _native.unexpected("geo_bvh_occluded", code)
+        return flags.view(np.bool_).reshape(lead)
 
     def closest_point(self, queries: ArrayLike) -> ClosestPoints:
         """Finds the point on the mesh nearest to each query.

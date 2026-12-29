@@ -117,6 +117,9 @@ python examples/projected_track.py --plot track.png
 ## Cast rays at a mesh
 
 Build a bounding volume hierarchy (`BVH`) once and reuse it for batches of queries.
+Use `mesh.occluded` to test visibility over a bounded ray and `mesh.refit`
+to update vertex positions without rebuilding the tree. See the [moving mesh guide](docs/rays.md).
+
 Here two rays point down at a single triangle.
 
 ```python

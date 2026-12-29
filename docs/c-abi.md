@@ -126,6 +126,8 @@ Node 0 is the root. Queries check only that the array lengths fit, and trap rath
 out of bounds if the contents are damaged; run `geo_bvh_check` once on arrays from an
 untrusted source.
 
+See [bounded rays and refitting](rays.md#c-interface) for visibility and vertex motion.
+
 ### Packed rectangle index
 
 Each input or query rectangle is four doubles in `xmin, ymin, xmax, ymax`
@@ -171,7 +173,7 @@ rule 4 exists. `geo_selftest_trap` traps on purpose so a caller can test this pa
 ## Threads
 
 `geo_orient2d`, `geo_incircle`, rectangle counting (including the checks in
-`geo_box_fill`) and the three BVH queries split large batches across a thread
+`geo_box_fill`) and the four BVH queries split large batches across a thread
 pool. Its size is the number of CPUs, or `BLOOD_THREADS` if set when the library is loaded.
 Results do not depend on the thread count. The other functions run on the calling thread.
 
