@@ -143,13 +143,22 @@ priv fn propagate_rows(data: [f64], state: [f64], mu: f64, dense: bool, grid: [f
         return OK
     }
 
+    // Dense scratch output may be discarded on failure. Both local
+    // sampling and independent solves already reject nonfinite times.
+    // Scan for the first invalid packed field only on the error path.
+    let plan: Option<incantation.orbit.Propagator> = if shared { incantation.orbit.prepare(state,mu) } else { .None }
+    if dense && plan is .Some(_) {
+        let code = sample_rows(plan,data,true,[],mut out[0..6*n],mut info)
+        if code == OK { return OK }
+        let status = check_orbit_rows(data,state,mu,mut info)
+        return if status != OK { status } else { code }
+    }
     let status = check_orbit_rows(data,state,mu,mut info)
     if status != OK { return status }
-    let plan: Option<incantation.orbit.Propagator> = if shared { incantation.orbit.prepare(state,mu) } else { .None }
     if shared && plan is .None { info[0] = 0; return ERR_RANGE }
 
-    if dense || grid.len() != 0 {
-        return sample_rows(plan,data,dense,grid,mut out[0..6*n],mut info)
+    if grid.len() != 0 {
+        return sample_rows(plan,data,false,grid,mut out[0..6*n],mut info)
     }
     let staged: Vec<f64> = Vec.filled(6*n,0.0)
     let status = sample_rows(plan,data,false,[],mut staged,mut info)
@@ -178,16 +187,8 @@ priv fn sample_rows(plan: Option<incantation.orbit.Propagator>, data: [f64], den
         }
         while i < chunk.len()/6 {
             if dense && i%32 == 0 && plan is .Some(orbit) {
-                // Shorten wide blocks to keep each expansion local. If
-                // none fits, evaluate a small group of independent rows.
-                let size = chunk.len()/6-i
-                while size >= 32 {
-                    if orbit.try_dense(data[start+i..start+i+size],mut chunk[6*i..6*(i+size)]) {
-                        break
-                    }
-                    size = size/64*32
-                }
-                if size >= 32 { i += size; continue }
+                let size = orbit.dense_prefix(data[start+i..start+chunk.len()/6],mut chunk[6*i..])
+                if size != 0 { i += size; continue }
             }
             let j = start+i
             let ok = if plan is .Some(orbit) {
