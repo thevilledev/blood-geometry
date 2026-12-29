@@ -1,0 +1,11 @@
+namespace geo_cabi
+
+test "bad second quaternion leaves output untouched" {
+    let info: Vec<u64> = Vec.filled(8,0)
+    let out: Vec<f64> = Vec.filled(18,9.0)
+    assert c_quaternion_matrix([1.0,0.0,0.0,0.0, 0.0,0.0,0.0,0.0],mut out,mut info) == ERR_RANGE
+    assert info[0] == 1 && out[0] == 9.0
+    assert c_quaternion_matrix([1.0],mut out,mut info) == ERR_SHAPE
+    assert c_quaternion_matrix([1.0,0.0,0.0,0.0],mut out[0..8],mut info) == ERR_OUTPUT
+    assert info[0] == 9
+}
