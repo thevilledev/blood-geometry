@@ -11,6 +11,8 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _native
 
+_ERR_BAD_KDTREE = -12
+
 
 def _rows(value: ArrayLike, name: str) -> NDArray[np.float64]:
     rows = np.require(_native.as_f64(value, name), requirements=["A"])
@@ -46,7 +48,7 @@ def _call(export, *args, name="queries", rows=None):
         return
     if rows is not None:
         _native.raise_for_coords(code, info, [(name, rows)])
-    if code == _native.ERR_BAD_KDTREE:
+    if code == _ERR_BAD_KDTREE:
         raise ValueError("invalid KDTree arrays")
     if code == _native.ERR_TOO_MANY:
         raise OverflowError("too many KDTree elements")

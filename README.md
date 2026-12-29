@@ -117,6 +117,13 @@ check each ring to decide containment. The [parcel example](examples/box_candida
 shows overlaps, a shared edge and a point inside a triangle's box but
 outside its boundary.
 
+## Search a point cloud
+
+Build `tree = bg.KDTree(points)` and call `tree.nearest(queries, k=3)` for
+original row IDs and distances. Use `tree.within(queries, radius)` to return
+all neighbors or `tree.dbscan(radius, min_points=5)` to cluster the indexed
+points. See the [point-cloud guide](docs/point-cloud.md).
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

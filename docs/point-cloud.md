@@ -72,3 +72,27 @@ used macOS arm64, Apple M1 Pro, Blood 0.0.25 and Python 3.12.
 | 1,000,000 | 382.71 | 6.87 | 7.94 | 62.68 | 105.8 | 40,000,000 | 327,790 | 5,324,648 |
 
 Nearest-neighbor output used 1,600,000 bytes for every batch.
+
+## C interface
+
+Use the [standard slice ABI](c-abi.md). Scalars other than `radius`, links,
+offsets, counts and IDs use `uint64_t`. Coordinates, radii and distances use
+double precision. C returns squared distances. Radius arguments always take
+ordinary distances. DBSCAN labels are `int64_t`, with −1 for noise.
+
+1. `geo_kdtree_size(count, dim, info)` returns the number of doubles and links
+   in `info[0]` and `info[1]`. Pass these capacities to
+   `geo_kdtree_build(dim, items, points, links, info)`.
+2. Call `geo_kdtree_check(dim, points, links, info)` on saved data. Invalid
+   storage gives `ERR_BAD_KDTREE` (−12). Keep validated buffers unchanged.
+3. All queries start with `dim, points, links`. For
+   `geo_kdtree_nearest(..., queries, k, ids, distances, info)`, reserve
+   `min(k, count)` slots per query in both outputs. The total and row width
+   come back in `info[0]` and `info[1]`.
+4. `geo_kdtree_count(..., queries, radius, counts, info)` writes one count
+   per query. Use a checked prefix sum starting at zero to supply
+   `geo_kdtree_within(..., queries, radius, offsets, ids, distances, info)`.
+   Allocate the total count for each output. Each span must match its count.
+5. `geo_kdtree_dbscan(..., radius, min_points, labels, info)` writes one
+   label per input point. For count, within and clustering, `info[0]`
+   returns the required output length on success or `ERR_OUTPUT`.

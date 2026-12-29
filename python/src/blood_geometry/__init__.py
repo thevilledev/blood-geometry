@@ -20,8 +20,8 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _native
 from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
-from ._boxes import BoxIndex
 from ._kdtree import KDTree
+from ._boxes import BoxIndex
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
 
 __version__ = "0.2.0"

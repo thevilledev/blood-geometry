@@ -141,6 +141,8 @@ and row IDs are `uint64_t`. The library uses a fanout of 16.
    is the required number of IDs. Each span contains sorted original row IDs.
    Empty batches use one zero offset and no IDs.
 
+See [KD-tree queries and clustering](point-cloud.md#c-interface) for point-cloud buffers.
+
 ## Traps
 
 When an export returns 0, these give the reason. Call them on the same thread, right after
