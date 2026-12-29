@@ -16,12 +16,80 @@ pub fn c_state_to_elements(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 
     }
 }
 
-/// Sample a nonradial orbit at signed times relative to the input state epoch.
+/// Sample independent states from packed [state, elapsed, mu] rows.
 @export("geo_propagate_two_body")
 pub fn c_propagate_two_body(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
-    numeric_rows(rows, 8, 6, mut out, mut info) { r, mut y =>
-        incantation.orbit.propagate(r[0..6],r[6],r[7],mut y)
+    if rows.len() % 8 != 0 { return ERR_SHAPE }
+    provide { std.tasks.PoolTasks } {
+        propagate_rows(rows, [], 0.0, mut out, mut info)
     }
+}
+
+/// Sample one state at many times without materializing repeated input rows.
+@export("geo_propagate_two_body_series")
+pub fn c_propagate_two_body_series(state: [f64], times: [f64], mu: f64,
+        mut out: [f64], mut info: [u64]) -> i32 {
+    if state.len() != 6 { return ERR_SHAPE }
+    provide { std.tasks.PoolTasks } {
+        propagate_rows(times, state, mu, mut out, mut info)
+    }
+}
+
+priv fn propagate_rows(data: [f64], state: [f64], mu: f64, mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let shared = state.len() == 6
+    let n = if shared { data.len() } else { data.len()/8 }
+    if n > std.u64.MAX/48 { return ERR_TOO_MANY }
+    info[0] = 6*n
+    if out.len() < 6*n { return ERR_OUTPUT }
+    if n == 0 { return OK }
+
+    // Preserve the packed API's first nonfinite position, even for a
+    // broadcast state. The first time precedes mu in row zero.
+    if shared {
+        for i: u64 in 0..6 {
+            if !state[i].is_finite() { info[0] = i; return ERR_NOT_FINITE }
+        }
+        if !data[0].is_finite() { info[0] = 6; return ERR_NOT_FINITE }
+        if !mu.is_finite() { info[0] = 7; return ERR_NOT_FINITE }
+    }
+    for i: u64 in 0..data.len() {
+        if !data[i].is_finite() {
+            info[0] = if shared { 8*i+6 } else { i }
+            return ERR_NOT_FINITE
+        }
+    }
+    let plan: Option<incantation.orbit.Propagator> = if shared { incantation.orbit.prepare(state,mu) } else { .None }
+    if shared && plan is .None { info[0] = 0; return ERR_RANGE }
+
+    // A nonfinite marker is unambiguous because successful states are finite.
+    // Scan failures in row order before committing anything to the caller.
+    let staged: Vec<f64> = Vec.filled(6*n,0.0)
+    let failed = std.sync.Atomic.new(false)
+    std.tasks.par_for_chunks_mut(mut staged[0..6*n], 6*QUERY_CHUNK) { index, mut chunk =>
+        for i: u64 in 0..chunk.len()/6 {
+            let j = index*QUERY_CHUNK+i
+            let ok = if plan is .Some(orbit) {
+                orbit.at(data[j],mut chunk[6*i..6*i+6])
+            } else {
+                incantation.orbit.propagate(data[8*j..8*j+6],data[8*j+6],data[8*j+7],
+                    mut chunk[6*i..6*i+6])
+            }
+            if !ok {
+                chunk[6*i] = std.f64.NAN
+                failed.store(true,.Relaxed)
+                break
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        for i: u64 in 0..n {
+            if staged[6*i].is_nan() { info[0] = i; return ERR_RANGE }
+        }
+    }
+    for i: u64 in 0..staged.len() { out[i] = staged[i] }
+    info[0] = n
+    OK
 }
 
 /// Return periapsis and apoapsis distances, with infinity for open orbits.

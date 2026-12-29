@@ -1,5 +1,13 @@
 # Benchmarks
 
+For the [million-row comparison](../docs/bench.md), run `bench/compare.py`.
+It checks complete results against NumPy, SciPy, pyproj and Shapely, then
+times the same inputs. An optional PyO3 adapter calls the same C export
+as ctypes. The report includes [reproduction steps](../docs/bench.md#reproduce)
+and [raw samples](compare.json).
+
+## Triangulation and meshes
+
 `run.py` times blood-geometry against SciPy (Qhull), Triangle, Shapely (GEOS), trimesh and
 Embree on the same seeded inputs at 1k, 100k and 1M, and writes
 [docs/benchmarks.md](../docs/benchmarks.md) and `bench/results.json`.

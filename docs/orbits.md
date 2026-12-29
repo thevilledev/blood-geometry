@@ -24,6 +24,25 @@ origin and a rotation around +Z. Supply the rotation angle and angular
 rate at the state epoch. Both position and velocity are transformed,
 including the angular-rate term. No Earth-orientation data are inferred.
 
+## Sampling one orbit
+
+Pass one six-component state, an array of elapsed times and a scalar
+`mu` to `propagate_two_body`. The output shape is `elapsed.shape + (6,)`.
+The binding prepares the orbit once and splits independent samples across
+the [native worker pool](c-abi.md#threads). Times can repeat or arrive
+out of order. Each answer starts from the original epoch, so no error
+accumulates from earlier samples. Batched states and gravitational
+parameters still follow the broadcasting rules below.
+
+The C export `geo_propagate_two_body_series(state, times, mu, out, info)`
+takes six doubles, a slice of times, one scalar double, six output doubles
+per time and the usual eight-slot info buffer. All slices use pointer and
+element-count pairs. Both propagation exports use the same return codes
+and preserve the output buffer on failure. Nonfinite coordinates refer to
+the flattened logical rows `[x,y,z,vx,vy,vz,time,mu]` even when the state
+and gravitational parameter are shared. Domain errors identify the first
+failing row in input order.
+
 ## Array interface
 
 The last axes below describe one item. Leading axes broadcast. Each C

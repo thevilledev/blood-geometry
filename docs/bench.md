@@ -1,0 +1,187 @@
+# Geometry performance on one million rows
+
+**Batch first.** Projecting a million points through the current binding took
+273 ms in groups of 16 and 44 ms in one call. With the same native function,
+PyO3 brought the small batches down to 64 ms. For one large batch, the
+difference between the two bindings was under 0.1%.
+
+**One orbit, many times.** The optimized propagation path evaluates a
+million states in 195.95 ms on eight workers. Each state matches the
+original output bit for bit in this workload.
+
+[Benchmark code](../bench/compare.py) · [Raw samples and errors](../bench/compare.json) ·
+[Reproduce](#reproduce) · [Triangulation and mesh benchmarks](benchmarks.md)
+
+## Two-body propagation before and after
+
+These are paired release builds using the same machine and initial state
+as the framework comparison. Both builds receive the same worker setting.
+The old path ran serially at either setting. The new one reuses the initial
+state, avoids materializing a 64 MB packed input and schedules independent
+times across workers. The [Incantation solver](https://github.com/thevilledev/blood-incantation/blob/b2cba8a6822cf97cebb650eb081d1a575f376d23/docs/orbits.md#reusing-an-initial-state)
+skips redundant equation evaluations while preserving rounded midpoints.
+
+| BLOOD_THREADS | Original median | Optimized median | Speedup |
+|---:|---:|---:|---:|
+| 1 | 2,765.62 ms | 1,279.55 ms | 2.16× |
+| 8 | 2,768.40 ms | 195.95 ms | 14.13× |
+
+The [runner](../bench/propagation.py) starts a separate Python process per
+build and worker count. It compares all 6,000,000 double bit patterns to
+one saved baseline after each timed call. [Seven samples per configuration](../bench/propagation.json)
+exclude verification. Results depend on the orbit, CPU and worker count.
+High eccentricities and open conics retain the general root solver.
+
+Run from the repository root after building the current library. Choose
+an unused path for the reference checkout.
+
+```sh
+git worktree add --detach ../geometry-baseline e3d6406
+make -C ../geometry-baseline deps lib
+python bench/propagation.py --baseline ../geometry-baseline --json build/propagation.json
+```
+
+## Same inputs across frameworks at the original revision
+
+Median wall time in **milliseconds**, seven runs after warm-up, one worker
+requested per library. Lower is better. Each row uses the same in-memory
+inputs for both calls. Timings include result allocation and conversion to
+the same output layout. Inputs have 1,000,000 rows unless stated otherwise.
+The ratio divides the slower median by the faster one.
+
+| Workload | Geometry | Other framework | Other time | Faster here |
+|---|---:|---|---:|---|
+| Web Mercator | 44.25 | pyproj | 71.73 | Geometry 1.62× |
+| WGS84 to Earth-centred XYZ | 27.58 | pyproj | 63.57 | Geometry 2.31× |
+| Natural cubic spline | 61.00 | SciPy | 134.46 | Geometry 2.20× |
+| Linear resampling of a 3D track | 66.22 | NumPy | 393.60 | Geometry 5.94× |
+| Nearest neighbour, 100,000 queries on 1M points | 109.48 | SciPy | 143.39 | Geometry 1.31× |
+| Indexed coverage, 1M points against 100,000 squares | 474.32 | Shapely | 969.32 | Geometry 2.04× |
+| 2D affine transform | 23.67 | NumPy | 7.82 | NumPy 3.03× |
+| 3D affine transform | 34.35 | NumPy | 8.29 | NumPy 4.14× |
+| Forward ray against a plane | 38.82 | NumPy | 5.67 | NumPy 6.85× |
+| Line of sight through a triaxial ellipsoid | 83.13 | NumPy | 14.04 | NumPy 5.92× |
+| Inertial to rotating frame, position and velocity | 24.38 | NumPy | 24.21 | Within 1% |
+| One orbit, 1M requested times | 2,772.96 | SciPy | 43.13 | SciPy 64.30× |
+
+### Where the work differs
+
+- **Coordinates.** Both start with dense longitude/latitude pairs or triples
+  with height. pyproj reuses its transformers and stacks output columns.
+  The inputs span ±180° longitude, ±85° latitude and −100 to 10,000 m height.
+- **Interpolation.** Both use 100,000 evenly spaced knots and the same
+  unsorted queries. Timings include constructing the natural spline.
+  Geometry resamples all three track coordinates together. NumPy runs
+  `interp` once per coordinate and stacks them.
+- **Indexes.** Both sides reuse built trees. Nearest compares IDs and distances
+  from `KDTree.nearest` and `cKDTree.query`. Coverage compares every matched
+  point and polygon ID. Geometry also produces boundary labels. Shapely
+  creates points from XY and queries an STRtree with `covered_by`. Starting
+  with prebuilt Shapely points took **836.96 ms**. Disjoint squares give at
+  most one match per point. Overlapping polygons may behave differently.
+- **Array arithmetic.** NumPy uses matrix multiplication plus translation,
+  dot products for ray parameters, and closest points on normalized segments
+  for visibility. These references assume valid inputs. Geometry checks
+  finite values and domains and stages results to preserve output on error.
+- **Orbit.** Both return all six Cartesian components for one initial state
+  sampled over 5,400 seconds. [Incantation](https://github.com/thevilledev/blood-incantation/blob/3dccaaf186d913faf782ae6b2ca86e456f7c06b5/pkg/orbit/universal.blood)
+  solves the universal Kepler equation independently for each time.
+  [SciPy DOP853](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.solve_ivp.html)
+  integrates once and interpolates its adaptive steps. This advantage applies
+  to dense samples of one trajectory. A million independent initial states
+  would require a separate comparison.
+
+## What PyO3 changes
+
+The [optional adapter](../bench/pyo3/lib.rs) borrows contiguous arrays via
+[rust-numpy](https://docs.rs/numpy/latest/numpy/borrow/struct.PyReadonlyArray.html)
+and [detaches from Python](https://pyo3.rs/main/parallelism.html) around
+`geo_lonlat_to_mercator`. All three paths call the same compiled Blood
+function on the same million coordinates. They use preallocated output
+arrays, pre-sliced batches, and check each return code. This isolates the
+binding from public API coercion and output allocation.
+
+| Rows per call | Calls | Current ctypes (ms) | Typed ctypes (ms) | PyO3 (ms) |
+|---:|---:|---:|---:|---:|
+| 16 | 62,500 | 273.29 | 168.88 | 64.09 |
+| 1,024 | 977 | 48.34 | 46.50 | 44.71 |
+| 1,000,000 | 1 | 44.27 | 44.27 | 44.23 |
+
+The typed prototype binds one signature up front, passes array addresses and
+lengths directly, and reuses an eight-slot status buffer for sequential
+calls. Each concurrent caller would need its own buffer. PyO3 has the largest
+benefit when small calls are unavoidable. For a single batch the full ranges
+overlap, 44.15–44.33 ms for current ctypes and 44.17–44.30 ms for PyO3.
+
+**Concurrency.** The current [ctypes.CDLL](https://docs.python.org/3/library/ctypes.html#ctypes.CDLL)
+binding releases the GIL during native execution. Four equal 250,000-row
+calls through the public Python API took **44.57 ms serially** and
+**11.72 ms on four Python threads** (3.80×). Both runs kept
+`BLOOD_THREADS=1` and returned four arrays. The thread pool was already
+running. Python still handles arguments and results under the GIL.
+Keep input memory stable and avoid oversubscribing [native workers](c-abi.md#threads).
+
+## Strings and array packing
+
+These are isolated experiments. The package and release wheels are unchanged.
+
+| Experiment | Current | Alternative | What the alternative assumes |
+|---|---:|---:|---|
+| Validate 100,000 exterior rings | 32.81 ms | 25.87 ms | Format the indexed error label only on failure |
+| Pack 100,000 quadrilaterals | 60.01 ms | 0.23 ms | Already have a dense, valid (100000, 4, 2) array |
+| Transform 1M 3D points in a separate packing trial | 34.50 ms | 24.78 ms | Reuse the full prepacked input buffer |
+
+1. **Defer diagnostics.** [Polygon packing](../python/src/blood_geometry/_polygons.py)
+   constructs strings such as `polygons[431].exterior` on successful inputs.
+   Deferring that work saved 21% of ring validation time. Both loops use
+   the same `as_points` check. This saving concerns validation alone.
+   [Native trap text](../python/src/blood_geometry/_native.py) is already
+   decoded only after a trap. The numeric ABI has no per-point text payload
+   for [UTF-8 borrowing](https://pyo3.rs/main/doc/pyo3/types/trait.pystringmethods)
+   to accelerate.
+2. **Offer packed polygon inputs.** Dense packing copies the coordinates
+   once for ownership and generates offsets arithmetically. It skips nested
+   Python objects and assumes fixed ring sizes. A general API would need to
+   validate explicit vertex and ring offsets, including holes. Neither time
+   includes building or querying the index.
+3. **Pass shared operands separately.** The [batch wrapper](../python/src/blood_geometry/_batch.py)
+   repeats a 12-double matrix next to every 3D point. The packed input takes
+   120 MB, including 96 MB of repeated matrix values. Prepacking still
+   leaves 24.78 ms of work in the binding and [native path](../pkg/geo_cabi/numeric.blood).
+   A shared-matrix export should validate the matrix once, consume contiguous
+   points directly, and preserve the existing failure semantics. Measure it
+   separately before projecting a speedup.
+
+## Reproduce
+
+Measured 2026-12-29 on an 8-core Apple M1 Pro, 16 GiB, macOS 27.3.1 arm64.
+Geometry [e3d6406](https://github.com/thevilledev/blood-geometry/commit/e3d64068f9d99dc8cb63a05a2d96b5083d54ad4d)
+used Blood 0.0.25 with the default release CPU target. Python 3.12.16,
+NumPy 2.6.0 (Accelerate), SciPy 1.18.1, pyproj 3.8.0 (PROJ 9.8.1),
+Shapely 2.2.0 (GEOS 3.14.1), Rust 1.100.1, PyO3 0.30.1 and rust-numpy 0.30.0.
+
+From the repository root with the [development environment](development.md#set-up) active:
+
+```sh
+make deps
+make lib
+uv pip install numpy scipy shapely pyproj
+# Optional, requires Cargo. Omit this step and --pyo3 to run without Rust.
+sh bench/pyo3/build.sh
+PYTHONPATH=python/src:build python bench/compare.py --pyo3 --json build/compare.json
+```
+
+The runner uses seeded float64 arrays (seed 42), rotates method order,
+and records seven wall-clock samples with `perf_counter_ns`. Change
+`--size` and `--repeat` for shorter checks. It requests one Blood and
+BLAS worker before import. Input generation, correctness checks and tree
+construction are outside the timed regions. All timings cover the entire
+listed workload. The raw file includes every sample and the maximum
+absolute discrepancy for each case.
+
+Every comparison checks full outputs before timing. Integer IDs, masks and
+miss positions must match exactly. Floating-point comparisons use relative
+tolerance 1e-12 and absolute tolerance 1e-10, relaxed to 1e-7 m for
+geodesy. The orbit check uses absolute tolerance 1e-6 in km or km/s and
+zero relative tolerance. Its largest component difference was 4.97e-8.
+The binding, packing and thread comparisons require exact agreement.
