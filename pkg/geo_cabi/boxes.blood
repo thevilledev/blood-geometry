@@ -1,0 +1,126 @@
+/// Stateless C interface to a packed R-tree. Only construction and loading
+/// inspect the whole index. Queries reuse immutable boxes and links.
+namespace geo_cabi
+
+priv const BOX_FANOUT: u64 = 16
+pub const ERR_BAD_BOX: i32 = -9
+pub const ERR_BOUNDS: i32 = -10
+
+priv fn rectangle(rows: [f64], i: u64) -> incantation.rtree.Rect {
+    let j = 4 * i
+    incantation.rtree.Rect {
+        min_x: rows[j], min_y: rows[j + 1], max_x: rows[j + 2], max_y: rows[j + 3],
+    }
+}
+
+priv fn check_rectangles(rows: [f64], mut info: [u64]) -> i32 {
+    if rows.len() % 4 != 0 { return ERR_SHAPE }
+    let code = check_coords(rows, mut info)
+    if code != OK { return code }
+    for i: u64 in 0..rows.len() / 4 {
+        let r = rectangle(rows, i)
+        if r.min_x > r.max_x || r.min_y > r.max_y {
+            info[0] = i
+            return ERR_BOUNDS
+        }
+    }
+    OK
+}
+
+/// The two lengths returned in info are in scalar elements, not bytes.
+@export("geo_box_size")
+pub fn c_box_size(count: u64, mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let .Some(size) = incantation.rtree.packed_size(count, BOX_FANOUT) else { return ERR_TOO_MANY }
+    info[0] = size.boxes
+    info[1] = size.links
+    OK
+}
+
+@export("geo_box_build")
+pub fn c_box_build(items: [f64], mut boxes: [f64], mut links: [u64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let code = check_rectangles(items, mut info)
+    if code != OK { return code }
+    let count = items.len() / 4
+    let .Some(size) = incantation.rtree.packed_size(count, BOX_FANOUT) else { return ERR_TOO_MANY }
+    info[0] = size.boxes
+    info[1] = size.links
+    if boxes.len() < size.boxes || links.len() < size.links { return ERR_OUTPUT }
+    if !incantation.rtree.packed_build(items, BOX_FANOUT, mut boxes[0..size.boxes], mut links[0..size.links]) {
+        return ERR_BAD_BOX
+    }
+    OK
+}
+
+/// Check loaded arrays once, including the binding's planar coordinate limits.
+@export("geo_box_check")
+pub fn c_box_check(count: u64, boxes: [f64], links: [u64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let code = check_rectangles(boxes, mut info)
+    if code != OK { return code }
+    if !incantation.rtree.packed_valid(count, BOX_FANOUT, boxes, links) { return ERR_BAD_BOX }
+    OK
+}
+
+priv fn check_box_query(count: u64, boxes: [f64], links: [u64], queries: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let .Some(size) = incantation.rtree.packed_size(count, BOX_FANOUT) else { return ERR_BAD_BOX }
+    if boxes.len() != size.boxes || links.len() != size.links { return ERR_BAD_BOX }
+    check_rectangles(queries, mut info)
+}
+
+// Stage counts before publishing them. Even a damaged link encountered by
+// the last query must leave the entire caller's output unchanged.
+priv fn box_counts(count: u64, boxes: [f64], links: [u64], queries: [f64]) -> Option<Vec<u64>> needs { std.tasks.Tasks } {
+    let counts: Vec<u64> = Vec.filled(queries.len() / 4, 0)
+    std.tasks.par_for_chunks_mut(mut counts, QUERY_CHUNK) { index, mut chunk =>
+        for i: u64 in 0..chunk.len() {
+            let q = rectangle(queries, index * QUERY_CHUNK + i)
+            chunk[i] = incantation.rtree.packed_count(count, boxes, links, q) ?? std.u64.MAX
+        }
+    }
+    if counts.contains(std.u64.MAX) { return .None }
+    .Some(move counts)
+}
+
+/// One intersection count per query, including edge and corner touches.
+@export("geo_box_count")
+pub fn c_box_count(count: u64, boxes: [f64], links: [u64], queries: [f64], mut out: [u64], mut info: [u64]) -> i32 {
+    let code = check_box_query(count, boxes, links, queries, mut info)
+    if code != OK { return code }
+    info[0] = queries.len() / 4
+    if out.len() < info[0] { return ERR_OUTPUT }
+    let result = provide { std.tasks.PoolTasks } { box_counts(count, boxes, links, queries) }
+    let .Some(counts) = result else { return ERR_BAD_BOX }
+    for i: u64 in 0..counts.len() { out[i] = counts[i] }
+    OK
+}
+
+/// Offsets must be the exclusive prefix sums of the counts followed by
+/// their total. Check every span and the total capacity before writing IDs.
+@export("geo_box_fill")
+pub fn c_box_fill(count: u64, boxes: [f64], links: [u64], queries: [f64], offsets: [u64], mut ids: [u64], mut info: [u64]) -> i32 {
+    let code = check_box_query(count, boxes, links, queries, mut info)
+    if code != OK { return code }
+    let n = queries.len() / 4
+    if offsets.len() != n + 1 || offsets[0] != 0 { return ERR_SHAPE }
+    let result = provide { std.tasks.PoolTasks } { box_counts(count, boxes, links, queries) }
+    let .Some(counts) = result else { return ERR_BAD_BOX }
+    for i: u64 in 0..n {
+        if offsets[i + 1] < offsets[i] || offsets[i + 1] - offsets[i] != counts[i] {
+            info[0] = i
+            return ERR_SHAPE
+        }
+    }
+    info[0] = offsets[n]
+    if ids.len() < offsets[n] { return ERR_OUTPUT }
+    for i: u64 in 0..n {
+        if counts[i] == 0 { continue }
+        let q = rectangle(queries, i)
+        let result = incantation.rtree.packed_intersecting(count, boxes, links, q, mut ids[offsets[i]..offsets[i + 1]])
+        // The preflight above proves this for immutable buffers.
+        assert result == .Some(counts[i])
+    }
+    OK
+}

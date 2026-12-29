@@ -122,6 +122,32 @@ Use `mesh.closest_point(origins)` to find the nearest surface points.
 For a closed mesh with consistent winding, `mesh.signed_distance(origins)`
 returns negative distances inside. [Explore mesh queries](examples/notebooks/03_mesh_queries.ipynb).
 
+## Find intersecting rectangles
+
+Build a `BoxIndex` once for a set of projected rectangles. Each row is
+`[xmin, ymin, xmax, ymax]`. Touching a corner or an edge counts as a match.
+Use the same x, y twice for a point query.
+
+```python
+import blood_geometry as bg
+
+index = bg.BoxIndex([[0, 0, 2, 2], [2, 0, 4, 2]])
+queries = [[2, 1, 2, 1], [6, 6, 7, 7]]
+print(index.count(queries).tolist())  # [2, 0]
+offsets, ids = index.query(queries)
+for i in range(len(queries)):
+    print(ids[offsets[i]:offsets[i + 1]].tolist())  # [0, 1] then []
+```
+
+Each group contains original row IDs in ascending order. Save the packed
+index with `np.savez("parcels.npz", **index.to_arrays())` and reload it
+with `bg.BoxIndex.from_arrays(**arrays)` inside a `with np.load("parcels.npz") as arrays` block.
+
+For polygon searches, use bounding boxes to narrow the candidates and
+check each ring to decide containment. The [parcel example](examples/box_candidates.py)
+shows overlaps, a shared edge and a point inside a triangle's box but
+outside its boundary.
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.
@@ -129,7 +155,7 @@ The [development guide](docs/development.md) covers the project layout, optional
 cross-checks and wheel builds.
 
 - **C** — `make lib` builds the shared library and generates `build/geo.h`. [C ABI](docs/c-abi.md)
-- **Blood** — Use `incantation.geometry`, `incantation.triangulation` and `incantation.bvh` directly. [CLI example](examples/cli)
+- **Blood** — Use `incantation.geometry`, `incantation.rtree`, `incantation.triangulation` and `incantation.bvh` directly. [CLI example](examples/cli)
 - **Numerics** — `orient2d` and `incircle` return exact signs within the supported range.
   Mesh queries use double precision. [Limits and degenerate inputs](docs/robustness.md) · [Benchmarks](docs/benchmarks.md)
 

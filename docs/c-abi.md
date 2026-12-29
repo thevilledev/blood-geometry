@@ -50,8 +50,10 @@ success and the position of the problem on failure.
 | -4 | `ERR_INDEX` | An index refers to a point that does not exist | `[0]` position in the index array |
 | -5 | `ERR_CROSSING` | Two constraint segments cross | `[0]` segment being inserted, `[1]`, `[2]` ends of the edge in its way |
 | -6 | `ERR_OUTPUT` | An output array is too small | `[0]` the length needed |
-| -7 | `ERR_TOO_MANY` | More points than 32-bit indices can address | |
+| -7 | `ERR_TOO_MANY` | Too many points for 32-bit indices or a packed tree too large to address | |
 | -8 | `ERR_BAD_BVH` | The arrays are not a hierarchy for this mesh | |
+| -9 | `ERR_BAD_BOX` | Invalid packed rectangle index | |
+| -10 | `ERR_BOUNDS` | Rectangle minimum exceeds its maximum | `[0]` row number |
 
 For ray casts, `info[1]` is 1 when the offending number was in the directions rather than
 the origins.
@@ -61,7 +63,7 @@ tolerance. A negative tolerance returns `ERR_RANGE` and a nonfinite one returns 
 
 ## Output sizes
 
-Every result has a bound known in advance, so one call is always enough:
+Most results fit in a buffer sized from the input. Rectangle intersections use a count and fill pass.
 
 | Result | Slots needed |
 |---|---|
@@ -116,6 +118,33 @@ Node 0 is the root. Queries check only that the array lengths fit, and trap rath
 out of bounds if the contents are damaged; run `geo_bvh_check` once on arrays from an
 untrusted source.
 
+### Packed rectangle index
+
+Each input or query rectangle is four doubles in `xmin, ymin, xmax, ymax`
+order. Use projected coordinates within the planar limits. Zero width and
+height are valid. Edges and corners are inclusive. Counts, offsets, links
+and row IDs are `uint64_t`. The library uses a fanout of 16.
+
+1. Call `geo_box_size(count, info)` with the number of input rows. Allocate
+   `info[0]` doubles for `boxes` and `info[1]` integers for `links`.
+2. Call `geo_box_build(items, boxes, links, info)`. It reports both required
+   lengths on success or `ERR_OUTPUT`. Keep only these prefixes. The input
+   can be released after construction.
+3. When restoring buffers, call `geo_box_check(count, boxes, links, info)`
+   once. This validates the leaf ID permutation, child ranges and parent
+   bounds. Leaves store the indexed data. Keep both buffers unchanged.
+   Queries check lengths and rely on prior construction or validation.
+4. Call `geo_box_count(count, boxes, links, queries, out, info)`. For `m`
+   queries, reserve `m` counts. `info[0]` returns `m` on success or `ERR_OUTPUT`.
+   Form `m + 1` offsets starting at zero by adding the counts. Check for
+   overflow on each addition and before converting the total to bytes.
+5. Call `geo_box_fill(count, boxes, links, queries, offsets, ids, info)`
+   with the same queries. Each span must exactly match its count. The call
+   checks every span before writing. A mismatch returns `ERR_SHAPE` and a
+   short buffer returns `ERR_OUTPUT`. On success or `ERR_OUTPUT`, `info[0]`
+   is the required number of IDs. Each span contains sorted original row IDs.
+   Empty batches use one zero offset and no IDs.
+
 ## Traps
 
 When an export returns 0, these give the reason. Call them on the same thread, right after
@@ -131,7 +160,8 @@ rule 4 exists. `geo_selftest_trap` traps on purpose so a caller can test this pa
 
 ## Threads
 
-`geo_orient2d`, `geo_incircle` and the three BVH queries split large batches across a thread
+`geo_orient2d`, `geo_incircle`, rectangle counting (including the checks in
+`geo_box_fill`) and the three BVH queries split large batches across a thread
 pool. Its size is the number of CPUs, or `BLOOD_THREADS` if set when the library is loaded.
 Results do not depend on the thread count. The other functions run on the calling thread.
 
