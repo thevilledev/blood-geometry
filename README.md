@@ -29,6 +29,14 @@ The wheel includes the native library. NumPy is the only Python runtime dependen
 If you have several Clang versions installed, set `BLOOD_CC` to the compiler path
 before running `make wheel`.
 
+## Explore Earth in the terminal
+
+Run `make orbit` in a true-color terminal. Drag the globe, scroll to zoom,
+or press Tab to fly to a region. Press 2, 3 or 4 to inspect the rocket, ship
+or satellite. Press 5 for a terrain mesh and Q to quit.
+[Orbit](examples/orbit) also opens your own triangle meshes and includes
+a frame-time benchmark.
+
 ## Fit a surface to XYZ samples
 
 For an unconnected point cloud, call `bg.fit_plane(points)` to recover a

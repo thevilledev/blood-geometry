@@ -14,7 +14,7 @@ LIB_DIR := python/src/blood_geometry/_lib
 LIB := $(LIB_DIR)/libblood_geometry.$(LIB_EXT)
 BLOOD_SOURCES := $(wildcard pkg/geo_cabi/*.blood) workspace.blood package.lock
 
-.PHONY: help deps check test asan lib pytest wheel bench clean
+.PHONY: help deps check test asan lib pytest wheel bench orbit clean
 
 help:
 	@echo "make deps    - fetch the locked Incantation packages (once after cloning; needs the network)"
@@ -25,6 +25,7 @@ help:
 	@echo "make pytest  - build the library and run the Python tests"
 	@echo "make wheel   - build a wheel into python/dist"
 	@echo "make bench   - run the benchmarks and rewrite docs/benchmarks.md"
+	@echo "make orbit   - run the interactive terminal globe and 3D viewer"
 	@echo "make clean   - remove build output"
 	@echo "Set BLOOD_CPU=generic for a library that runs on any 64-bit CPU."
 
@@ -50,6 +51,18 @@ $(LIB): $(BLOOD_SOURCES)
 
 pytest: lib
 	cd python && PYTHONPATH=src $(PYTHON) -m pytest -q
+	PYTHONPATH=python/src $(PYTHON) -m pytest -q examples/orbit
+
+orbit: PYTHON := $(if $(wildcard .venv/bin/python),.venv/bin/python,$(PYTHON))
+ifeq ($(UNAME_S),Darwin)
+orbit: build/orbit_metal.dylib
+
+build/orbit_metal.dylib: examples/orbit/metal.m
+	mkdir -p build
+	/usr/bin/clang -O3 -fobjc-arc -dynamiclib -framework Foundation -framework Metal $< -o $@
+endif
+orbit: lib
+	@PYTHONPATH=python/src $(PYTHON) -m examples.orbit $(ARGS)
 
 wheel: lib
 	rm -rf python/src/blood_geometry/_licenses python/build
