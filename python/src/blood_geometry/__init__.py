@@ -80,7 +80,18 @@ from ._ellipsoid import (
     WGS84,
 )
 
+from ._numerics import (
+    lerp,
+    hermite,
+    cubic_spline,
+    polynomial_root,
+)
+
 __all__ = [
+    "lerp",
+    "hermite",
+    "cubic_spline",
+    "polynomial_root",
     "geodetic_to_cartesian",
     "ecef_to_geodetic",
     "geodesic_inverse",
