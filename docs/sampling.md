@@ -75,3 +75,19 @@ and triangles are uint32 triples. Keep the vertex order and face rows fixed.
   uses those unchanged buffers. Reserve four doubles per x, y query. A hit
   returns the face ID followed by three barycentric weights. A miss returns
   (−1, 0, 0, 0). `info[0]` gives the required output length in doubles.
+- `geo_interpolate(faces, ids, weights, values, width, fill, out, info)`
+  gathers vertex attributes for a batch of hits. Supply uint32 triangle
+  triples, one signed 64-bit face ID and three double weights per query.
+  Each vertex has `width` consecutive doubles, with `width` a positive
+  uint64. Each result has the same width. Negative face IDs write the
+  scalar double `fill` to each component. The function validates every
+  index before writing. For `ERR_INDEX`, `info[0]` gives the flat index
+  in `faces` when `info[1]` is 0 or in `ids` when it is 1. Success and
+  `ERR_OUTPUT` report the required number of doubles in `info[0]`.
+
+NumPy uses this export directly for aligned, contiguous float64 attributes
+with positive width and scalar fill. For other standard numeric dtypes
+it converts the table when there are at least as many queries as vertices.
+For sparse sampling of a table that would require conversion, extended
+precision, zero-width attributes or array fills, it uses NumPy indexing
+and contraction.

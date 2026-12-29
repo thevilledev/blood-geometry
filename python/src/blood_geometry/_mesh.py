@@ -77,6 +77,15 @@ def _raise_for_numbers(code: int, info: NDArray[np.uint64], array: NDArray[np.fl
     raise ValueError(f"{name}[{row}, {col}] is {value!r}: magnitudes above {_native.MAX_COORD:g} are not supported")
 
 
+def _broadcast_rows(array, lead, width=1):
+    """Keep one shared vector or scalar compact, including singleton axes."""
+    if array.size != width or 0 in lead:
+        shape = lead if width == 1 else lead + (width,)
+        if array.shape != shape:
+            array = np.broadcast_to(array, shape)
+    return np.require(array, requirements=["C", "A"])
+
+
 def _rays(origins, directions, *bounds):
     o = _native.as_f64(origins, "origins")
     d = _native.as_f64(directions, "directions")
@@ -87,10 +96,7 @@ def _rays(origins, directions, *bounds):
         lead = np.broadcast_shapes(o.shape[:-1], d.shape[:-1], *(b.shape for b in bounds))
     except ValueError:
         raise ValueError("the ray inputs do not broadcast together") from None
-    shape = lead + (3,)
-    o = np.require(np.broadcast_to(o, shape), requirements=["C", "A"]).reshape(-1, 3)
-    d = np.require(np.broadcast_to(d, shape), requirements=["C", "A"]).reshape(-1, 3)
-    return o, d, lead
+    return _broadcast_rows(o, lead, 3), _broadcast_rows(d, lead, 3), lead
 
 
 def _ray_bound(value, name):
@@ -279,26 +285,15 @@ class BVH:
             ValueError: if a shape is wrong or a number is not finite.
         """
         o, d, lead = _rays(origins, directions)
-        out = np.empty((len(o), 4), dtype=np.float64)
-        code, info = _native.call("geo_bvh_ray_cast", *self._mesh(), o, d, out)
+        t = np.empty(lead, dtype=np.float64)
+        face = np.empty(lead, dtype=np.int64)
+        bary = np.empty(lead + (3,), dtype=np.float64)
+        position = np.empty_like(bary)
+        code, info = _native.call("geo_bvh_ray_hits", *self._mesh(), o, d, t, face, bary, position)
         _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
         if code != _native.OK:
-            raise _native.unexpected("geo_bvh_ray_cast", code)
-        t = out[:, 0].copy()
-        face = out[:, 3].astype(np.int64)
-        hit = face >= 0
-        bary = np.zeros((len(o), 3), dtype=np.float64)
-        bary[hit, 1] = out[hit, 1]
-        bary[hit, 2] = out[hit, 2]
-        bary[hit, 0] = 1.0 - out[hit, 1] - out[hit, 2]
-        position = np.full((len(o), 3), np.nan)
-        position[hit] = o[hit] + t[hit, None] * d[hit]
-        return RayHits(
-            t=t.reshape(lead),
-            face=face.reshape(lead),
-            barycentric=bary.reshape(lead + (3,)),
-            position=position.reshape(lead + (3,)),
-        )
+            raise _native.unexpected("geo_bvh_ray_hits", code)
+        return RayHits(t=t, face=face, barycentric=bary, position=position)
 
     def occluded(
         self, origins: ArrayLike, directions: ArrayLike, t_max: ArrayLike = np.inf, *, t_min: ArrayLike = 0.0
@@ -316,16 +311,16 @@ class BVH:
         lo = _ray_bound(t_min, "t_min")
         hi = _ray_bound(t_max, "t_max")
         o, d, lead = _rays(origins, directions, lo, hi)
-        lo = np.require(np.broadcast_to(lo, lead), requirements=["C", "A"]).reshape(-1)
-        hi = np.require(np.broadcast_to(hi, lead), requirements=["C", "A"]).reshape(-1)
-        flags = np.empty(len(o), dtype=np.uint8)
-        code, info = _native.call("geo_bvh_occluded", *self._mesh(), o, d, lo, hi, flags)
+        lo = _broadcast_rows(lo, lead)
+        hi = _broadcast_rows(hi, lead)
+        flags = np.empty(lead, dtype=np.uint8)
+        code, info = _native.call("geo_bvh_occluded_broadcast", *self._mesh(), o, d, lo, hi, flags)
         _raise_for_numbers(code, info, d if int(info[1]) else o, "directions" if int(info[1]) else "origins")
         if code == _ERR_BAD_INTERVAL:
             raise ValueError(f"ray {int(info[0])} requires finite t_min and 0 <= t_min <= t_max")
         if code != _native.OK:
-            raise _native.unexpected("geo_bvh_occluded", code)
-        return flags.view(np.bool_).reshape(lead)
+            raise _native.unexpected("geo_bvh_occluded_broadcast", code)
+        return flags.view(np.bool_)
 
     def closest_point(self, queries: ArrayLike) -> ClosestPoints:
         """Finds the point on the mesh nearest to each query.

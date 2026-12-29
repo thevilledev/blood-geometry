@@ -1,0 +1,28 @@
+namespace geo_cabi
+
+test "interpolation checks both levels of indices and all capacities before writes" {
+    let i = info()
+    let ids: Vec<i64> = [0, -1]
+    let faces: Vec<u32> = [0, 1, 2]
+    let weights: Vec<f64> = [0.25, 0.25, 0.5, 0.0, 0.0, 0.0]
+    let values: Vec<f64> = [0.0, 1.0, 4.0, 5.0, 8.0, 9.0]
+    let out: Vec<f64> = Vec.filled(5, 99.0)
+    assert c_interpolate(faces, ids, weights, values, 0, -3.0, mut out, mut i) == ERR_SHAPE
+    assert c_interpolate(faces, ids, weights, values, 5, -3.0, mut out, mut i) == ERR_SHAPE
+    assert c_interpolate(faces, ids, weights[0..3], values, 2, -3.0, mut out, mut i) == ERR_SHAPE
+    assert c_interpolate([], ids, weights, [], std.u64.MAX, -3.0, mut out, mut i) == ERR_TOO_MANY
+    assert c_interpolate(faces, ids, weights, values, 2, -3.0, mut out[0..3], mut i) == ERR_OUTPUT
+    assert i[0] == 4
+    ids[1] = 1
+    assert c_interpolate(faces, ids, weights, values, 2, -3.0, mut out, mut i) == ERR_INDEX
+    assert i[0] == 1 && i[1] == 1
+    ids[1] = -1
+    faces[2] = 3
+    assert c_interpolate(faces, ids, weights, values, 2, -3.0, mut out, mut i) == ERR_INDEX
+    assert i[0] == 2 && i[1] == 0
+    for v in out { assert v == 99.0 }
+    faces[2] = 2
+    assert c_interpolate(faces, ids, weights, values, 2, -3.0, mut out, mut i) == OK
+    assert i[0] == 4 && out == [5.0, 6.0, -3.0, -3.0, 99.0]
+    assert c_interpolate([], [], [], [], 3, 0.0, mut out, mut i) == OK && i[0] == 0
+}

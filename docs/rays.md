@@ -67,3 +67,22 @@ from storage with `geo_bvh_check` before querying it.
   topology or output capacity leaves the output untouched. Recompute the
   pseudonormals with `geo_mesh_normals` before querying signed distances
   against the new mesh.
+
+### Shared inputs and separate hit arrays
+
+`geo_bvh_ray_hits(verts, faces, boxes, links, order, origins, dirs, t, ids, bary, xyz, info)`
+accepts a single origin or direction triple for the batch. Supply one double
+`t`, one signed 64-bit face ID, three barycentric weights and three XYZ doubles
+per ray in four separate output buffers. A miss writes positive infinity,
+−1, three zeros and three NaNs. The binding stages one Incantation hit per
+ray while workers traverse the hierarchy, then fills the arrays in one pass.
+
+`geo_bvh_occluded_broadcast` uses the arguments and results of
+`geo_bvh_occluded`. It accepts a shared origin, direction, lower bound or
+upper bound independently.
+
+For either export, the largest input row count among ray vectors and any
+bounds gives the batch size. Each of these inputs must have one row or the
+batch size. For an empty batch, supply empty ray and bound slices.
+`info[0]` gives the batch size on success or `ERR_OUTPUT`. Python handles
+partial broadcasts across multiple axes before calling these exports.
