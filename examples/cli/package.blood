@@ -2,5 +2,15 @@ Package {
     name: "geocli",
     src: ".",
     caps: [.Stdio, .Fs, .Env],
-    deps: [Dep { name: "geo", caps: [] }],
+    deps: [
+        Dep {
+            name: "incantation.triangulation"
+            source: .Git {
+                url: "https://github.com/thevilledev/blood-incantation.git"
+                rev: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+                path: "pkg/triangulation"
+            }
+            caps: []
+        }
+    ],
 }

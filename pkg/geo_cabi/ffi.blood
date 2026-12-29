@@ -1,4 +1,4 @@
-/// The C ABI of blood-geometry: thin `geo_*` exports over the `geo` package.
+/// The C ABI of blood-geometry: thin `geo_*` exports over Incantation.
 ///
 /// Rules every export follows:
 ///
@@ -13,6 +13,11 @@
 ///
 /// The library holds no state between calls, and any thread may call any export.
 namespace geo_cabi
+
+// Only the binding schedules workers. Each worker passes a disjoint
+// output slice and the matching input rows to a serial batch function.
+priv const PREDICATE_CHUNK: u64 = 4096
+priv const QUERY_CHUNK: u64 = 256
 
 /// Bumped on any change to a signature or meaning. The Python package checks it on import.
 pub const ABI_VERSION: u32 = 1
@@ -42,7 +47,7 @@ pub const ERR_BAD_BVH: i32 = -8
 /// `OK`, or the error for the first unusable coordinate in `xs`, whose position goes to
 /// `info[0]`.
 priv fn check_coords(xs: [f64], mut info: [u64]) -> i32 {
-    let bad: u64 = geo.first_bad_coord(xs)
+    let bad: u64 = incantation.triangulation.first_bad_coord(xs)
     if bad == xs.len() { return OK }
     info[0] = bad
     if xs[bad].is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
@@ -51,7 +56,7 @@ priv fn check_coords(xs: [f64], mut info: [u64]) -> i32 {
 /// `OK` if `pts` is a usable array of 2D points, otherwise the error.
 priv fn check_points2(pts: [f64], mut info: [u64]) -> i32 {
     if info.len() < INFO_LEN || pts.len() % 2 != 0 { return ERR_SHAPE }
-    if pts.len() / 2 > geo.MAX_POINTS { return ERR_TOO_MANY }
+    if pts.len() / 2 > incantation.triangulation.MAX_POINTS { return ERR_TOO_MANY }
     check_coords(pts, mut info)
 }
 
@@ -71,7 +76,11 @@ pub fn c_orient2d(a: [f64], b: [f64], c: [f64], mut out: [i8], mut info: [u64]) 
     let rc: i32 = check_coords(c, mut info)
     if rc != OK { return rc }
     provide { std.tasks.PoolTasks } {
-        geo.orient2d_batch(a, b, c, mut out)
+        std.tasks.par_for_chunks_mut(mut out, PREDICATE_CHUNK) { index, mut chunk =>
+            let start = 2 * index * PREDICATE_CHUNK
+            let end = start + 2 * chunk.len()
+            incantation.triangulation.orient2d_batch(a[start..end], b[start..end], c[start..end], mut chunk)
+        }
     }
     OK
 }
@@ -93,7 +102,13 @@ pub fn c_incircle(a: [f64], b: [f64], c: [f64], d: [f64], mut out: [i8], mut inf
     let rd: i32 = check_coords(d, mut info)
     if rd != OK { return rd }
     provide { std.tasks.PoolTasks } {
-        geo.incircle_batch(a, b, c, d, mut out)
+        std.tasks.par_for_chunks_mut(mut out, PREDICATE_CHUNK) { index, mut chunk =>
+            let start = 2 * index * PREDICATE_CHUNK
+            let end = start + 2 * chunk.len()
+            incantation.triangulation.incircle_batch(
+                a[start..end], b[start..end], c[start..end], d[start..end], mut chunk,
+            )
+        }
     }
     OK
 }
@@ -108,7 +123,7 @@ pub fn c_convex_hull(pts: [f64], mut out: [u32], mut info: [u64]) -> i32 {
         info[0] = pts.len() / 2
         return ERR_OUTPUT
     }
-    let hull: Vec<u32> = geo.convex_hull(pts)
+    let hull: Vec<u32> = incantation.triangulation.convex_hull(pts)
     for i in 0..hull.len() { out[i] = hull[i] }
     info[0] = hull.len()
     OK
@@ -125,7 +140,7 @@ pub fn c_delaunay2d(pts: [f64], mut tris: [u32], mut info: [u64]) -> i32 {
         info[0] = 3 * pts.len()
         return ERR_OUTPUT
     }
-    let t: geo.Triangulation = geo.delaunay(pts)
+    let t: incantation.triangulation.Triangulation = incantation.triangulation.delaunay(pts)
     info[0] = t.write_triangles(mut tris)
     info[1] = t.duplicate_count()
     OK
@@ -151,12 +166,12 @@ pub fn c_cdt2d(pts: [f64], segs: [u32], interior: u32, mut tris: [u32], mut info
         info[0] = 3 * pts.len()
         return ERR_OUTPUT
     }
-    let t: geo.Triangulation = geo.delaunay(pts)
+    let t: incantation.triangulation.Triangulation = incantation.triangulation.delaunay(pts)
     for i in 0..segs.len() / 2 {
-        let hit: geo.Crossing = try {
+        let hit: incantation.triangulation.Crossing = try {
             t.insert_segment(pts, segs[2 * i], segs[2 * i + 1])?
             continue
-        } catch { geo.Crossing { u, v } => geo.Crossing { u, v } }
+        } catch { incantation.triangulation.Crossing { u, v } => incantation.triangulation.Crossing { u, v } }
         info[0] = i
         info[1] = hit.u.to_u64()
         info[2] = hit.v.to_u64()
@@ -178,7 +193,7 @@ pub fn c_selftest_trap(xs: [f64]) -> i32 {
 priv fn check_mesh(verts: [f64], faces: [u32], mut info: [u64]) -> i32 {
     if info.len() < INFO_LEN || verts.len() % 3 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
     let nv: u64 = verts.len() / 3
-    if nv > geo.MAX_POINTS || faces.len() / 3 > geo.MAX_POINTS { return ERR_TOO_MANY }
+    if nv > incantation.triangulation.MAX_POINTS || faces.len() / 3 > incantation.triangulation.MAX_POINTS { return ERR_TOO_MANY }
     let r: i32 = check_reach(verts, mut info)
     if r != OK { return r }
     for i in 0..faces.len() {
@@ -190,13 +205,13 @@ priv fn check_mesh(verts: [f64], faces: [u32], mut info: [u64]) -> i32 {
     OK
 }
 
-/// `OK` if every number in `xs` is finite and no larger than `geo.MAX_COORD` in magnitude, so
+/// `OK` if every number in `xs` is finite and no larger than `incantation.triangulation.MAX_COORD` in magnitude, so
 /// that squared distances cannot overflow. Otherwise `ERR_NOT_FINITE` or `ERR_RANGE`, with the
 /// number's position in `info[0]`.
 priv fn check_reach(xs: [f64], mut info: [u64]) -> i32 {
     for i in 0..xs.len() {
         // Written so that NaN fails.
-        if !(xs[i].abs() <= geo.MAX_COORD) {
+        if !(xs[i].abs() <= incantation.triangulation.MAX_COORD) {
             info[0] = i
             return if xs[i].is_finite() { ERR_RANGE } else { ERR_NOT_FINITE }
         }
@@ -205,7 +220,7 @@ priv fn check_reach(xs: [f64], mut info: [u64]) -> i32 {
 }
 
 /// `OK` if every ray direction in `dirs` is finite and its largest component is zero or has a
-/// magnitude from `geo.MIN_COORD` to `geo.MAX_COORD`. Otherwise `ERR_NOT_FINITE` with the
+/// magnitude from `incantation.triangulation.MIN_COORD` to `incantation.triangulation.MAX_COORD`. Otherwise `ERR_NOT_FINITE` with the
 /// number's position in `info[0]`, or `ERR_RANGE` with the position of the largest component.
 priv fn check_dirs(dirs: [f64], mut info: [u64]) -> i32 {
     for i in 0..dirs.len() / 3 {
@@ -222,7 +237,7 @@ priv fn check_dirs(dirs: [f64], mut info: [u64]) -> i32 {
                 at = 3 * i + k
             }
         }
-        if most != 0.0 && (most < geo.MIN_COORD || most > geo.MAX_COORD) {
+        if most != 0.0 && (most < incantation.triangulation.MIN_COORD || most > incantation.triangulation.MAX_COORD) {
             info[0] = at
             return ERR_RANGE
         }
@@ -235,7 +250,7 @@ priv fn check_dirs(dirs: [f64], mut info: [u64]) -> i32 {
 priv fn bvh_shape_ok(faces: [u32], boxes: [f64], links: [u32], order: [u32]) -> bool {
     let nf: u64 = faces.len() / 3
     let nodes: u64 = links.len() / 2
-    links.len() % 2 == 0 && boxes.len() == 6 * nodes && order.len() == nf && nodes <= geo.bvh_max_nodes(nf)
+    links.len() % 2 == 0 && boxes.len() == 6 * nodes && order.len() == nf && nodes <= incantation.bvh.bvh_max_nodes(nf)
         && (nf == 0) == (nodes == 0)
 }
 
@@ -248,12 +263,12 @@ pub fn c_bvh_build(verts: [f64], faces: [u32], mut boxes: [f64], mut links: [u32
     let r: i32 = check_mesh(verts, faces, mut info)
     if r != OK { return r }
     let nf: u64 = faces.len() / 3
-    let most: u64 = geo.bvh_max_nodes(nf)
+    let most: u64 = incantation.bvh.bvh_max_nodes(nf)
     if boxes.len() < 6 * most || links.len() < 2 * most || order.len() < nf {
         info[0] = most
         return ERR_OUTPUT
     }
-    info[0] = geo.bvh_build(verts, faces, mut boxes, mut links, mut order)
+    info[0] = incantation.bvh.bvh_build(verts, faces, mut boxes, mut links, mut order)
     OK
 }
 
@@ -263,7 +278,7 @@ pub fn c_bvh_build(verts: [f64], faces: [u32], mut boxes: [f64], mut links: [u32
 pub fn c_bvh_check(verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32], mut info: [u64]) -> i32 {
     let r: i32 = check_mesh(verts, faces, mut info)
     if r != OK { return r }
-    if geo.bvh_valid(verts, faces, boxes, links, order) { OK } else { ERR_BAD_BVH }
+    if incantation.bvh.bvh_valid(verts, faces, boxes, links, order) { OK } else { ERR_BAD_BVH }
 }
 
 /// Computes what signed distances need: `edge_n` (nine slots per triangle) and `vert_n` (three
@@ -274,7 +289,7 @@ pub fn c_mesh_normals(verts: [f64], faces: [u32], mut edge_n: [f64], mut vert_n:
     let r: i32 = check_mesh(verts, faces, mut info)
     if r != OK { return r }
     if edge_n.len() != 3 * faces.len() || vert_n.len() != verts.len() { return ERR_SHAPE }
-    let m: geo.MeshInfo = geo.mesh_normals(verts, faces, mut edge_n, mut vert_n)
+    let m: incantation.bvh.MeshInfo = incantation.bvh.mesh_normals(verts, faces, mut edge_n, mut vert_n)
     info[0] = if m.closed { 1 } else { 0 }
     info[1] = if m.volume6 < 0.0 { 1 } else { 0 }
     OK
@@ -303,7 +318,13 @@ pub fn c_bvh_ray_cast(
         return rd
     }
     provide { std.tasks.PoolTasks } {
-        geo.bvh_ray_cast_batch(verts, faces, boxes, links, order, origins, dirs, mut out)
+        std.tasks.par_for_chunks_mut(mut out, 4 * QUERY_CHUNK) { index, mut chunk =>
+            let start = 3 * index * QUERY_CHUNK
+            let end = start + 3 * (chunk.len() / 4)
+            incantation.bvh.bvh_ray_cast_batch(
+                verts, faces, boxes, links, order, origins[start..end], dirs[start..end], mut chunk,
+            )
+        }
     }
     OK
 }
@@ -321,7 +342,11 @@ pub fn c_bvh_closest(
     let rq: i32 = check_reach(queries, mut info)
     if rq != OK { return rq }
     provide { std.tasks.PoolTasks } {
-        geo.bvh_closest_batch(verts, faces, boxes, links, order, queries, mut out)
+        std.tasks.par_for_chunks_mut(mut out, 5 * QUERY_CHUNK) { index, mut chunk =>
+            let start = 3 * index * QUERY_CHUNK
+            let end = start + 3 * (chunk.len() / 5)
+            incantation.bvh.bvh_closest_batch(verts, faces, boxes, links, order, queries[start..end], mut chunk)
+        }
     }
     OK
 }
@@ -341,9 +366,13 @@ pub fn c_bvh_signed_distance(
     let rq: i32 = check_reach(queries, mut info)
     if rq != OK { return rq }
     provide { std.tasks.PoolTasks } {
-        geo.bvh_signed_distance_batch(
-            verts, faces, boxes, links, order, edge_n, vert_n, inward == 1, queries, mut out,
-        )
+        std.tasks.par_for_chunks_mut(mut out, 5 * QUERY_CHUNK) { index, mut chunk =>
+            let start = 3 * index * QUERY_CHUNK
+            let end = start + 3 * (chunk.len() / 5)
+            incantation.bvh.bvh_signed_distance_batch(
+                verts, faces, boxes, links, order, edge_n, vert_n, inward == 1, queries[start..end], mut chunk,
+            )
+        }
     }
     OK
 }

@@ -87,9 +87,9 @@ Mesh queries work in ordinary double precision; they are careful rather than exa
   test is consistent rather than exact: it never contradicts itself between neighbouring
   triangles, but it does not evaluate the true sign for the given doubles.
 - **Both sides** of a triangle can be hit. `t` is in multiples of the direction's length.
-- **Triangles with no area** are allowed. For closest-point queries a triangle thinner than
-  about one part in a million is treated as its three edges, so a degenerate triangle acts
-  as the segment or point it really is.
+- **Triangles with no area** are allowed. Closest-point queries treat them as segments
+  or points. For thin triangles with nonzero area, the query checks whether the projection
+  onto the face lies inside its three edges.
 - **Signed distance** takes its sign from the angle-weighted pseudonormal at the nearest
   point (Bærentzen and Aanæs, 2005), which is right at edges and vertices where face normals
   alone are not. It needs a closed mesh with consistent winding: every edge shared by exactly

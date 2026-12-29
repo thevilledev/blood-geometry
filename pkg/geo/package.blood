@@ -1,8 +1,0 @@
-/// `geo`: exact-sign 2D predicates, convex hull, Delaunay and constrained Delaunay triangulation.
-/// Pure Blood, `f64` coordinates, no host access and no FFI.
-Package {
-    name: "geo"
-    src: "."
-    caps: []
-    test_deps: [Dep { name: "rational", source: .Blood }]
-}

@@ -4,8 +4,7 @@
 
 ```text
 workspace.blood          members and the pinned compiler version
-package.lock             locked test dependency (rational, for the exact oracle)
-pkg/geo/                 the library: pure Blood, caps: [], no FFI
+package.lock             pinned Incantation packages and their content hashes
 pkg/geo_cabi/            the C ABI: thin @export wrappers, the only package with FFI
 python/                  the Python package (ctypes) and its tests
 bench/                   benchmark runner
@@ -14,15 +13,20 @@ docs/                    this documentation
 tools/                   install-blood.sh, check_wheel_tag.py
 ```
 
-`geo` knows nothing about C or Python. `geo_cabi` validates input, calls `geo` and copies
-results out; it holds no logic of its own. Blood programs depend on `geo` alone.
+The [Incantation](https://github.com/thevilledev/blood-incantation) packages
+`incantation.triangulation` and `incantation.bvh` provide the geometry algorithms.
+`geo_cabi` validates arrays, splits parallel work into batches and exports the C functions.
+
+To upgrade the core, set the same Incantation commit in both dependencies in
+`pkg/geo_cabi/package.blood` and the example in `examples/cli/package.blood`.
+Run `blood pkg lock` and commit the updated manifests and lockfile together.
 
 ## Set up
 
 ```sh
 tools/install-blood.sh                     # the Blood version in workspace.blood, into ~/.blood
 export PATH="$HOME/.blood/bin:$PATH"
-make deps                                  # downloads the dependency in package.lock, once
+make deps                                  # downloads the packages in package.lock, once
 python -m pip install numpy pytest hypothesis          # required for the Python tests
 python -m pip install scipy shapely trimesh rtree      # optional: cross-checks, skipped if absent
 ```
@@ -34,7 +38,7 @@ on Apple silicon.
 
 | Command | Does |
 |---|---|
-| `make deps` | `blood pkg fetch`: downloads what `package.lock` pins (the `rational` package, used only by tests) |
+| `make deps` | `blood pkg fetch`: downloads what `package.lock` pins |
 | `make check` | `blood check` and `blood lint` |
 | `make test` | The Blood tests |
 | `make asan` | The Blood tests under the address sanitizer (needs Clang's `compiler-rt`) |
@@ -49,25 +53,14 @@ To run the Python tests against a library somewhere else, set `BLOOD_GEOMETRY_LI
 
 | Where | What |
 |---|---|
-| `pkg/geo/predicates_tests.blood` | Signs against exact rational arithmetic: random, near-collinear, near-cocircular, across the supported range, and each stage on its own |
-| `pkg/geo/hull_tests.blood`, `delaunay_tests.blood`, `cdt_tests.blood` | Invariants on random and nasty input: the hull is convex and contains every point; no point is inside a circumcircle; areas sum to the hull's; every segment is kept; crossings are reported |
-| `pkg/geo/bvh_tests.blood` | Queries against brute force and closed-form answers; watertightness; damaged hierarchies |
+| Incantation `pkg/triangulation` | Exact rational predicate comparisons, hulls and constrained Delaunay invariants |
+| Incantation `pkg/bvh` | Mesh queries against brute force, shared edges and damaged hierarchies |
 | `pkg/geo_cabi/ffi_tests.blood` | Every return code and `info` value |
 | `python/tests/` | The same properties through the Python API with `hypothesis`; shapes, dtypes, strides, read-only arrays, error types; traps, threads, pickling, memory growth; cross-checks with SciPy, Shapely and trimesh |
 
-Seeded Blood tests run seeds 0 to 7. A failing property test prints a `--replay` token; turn
-each one into a named regression test.
-
-Tests tagged `fibers` use Blood's deterministic scheduler, which runs only in the VM engine,
-so `make asan` leaves them out.
-
 ## Conventions in the Blood code
 
-- `geo` uses plain language features: structs, slices, `Vec`, free functions. Blood is
-  pre-alpha, and simple code survives compiler upgrades.
-- Shared private helpers are free functions. Private methods are visible only in their own file.
-- Parallel code asks for `std.tasks.Tasks`. The C layer provides `PoolTasks`; tests provide
-  the deterministic scheduler.
+- The C layer provides `std.tasks.PoolTasks` and sends matching input and output slices to the serial batch functions.
 - Exports validate everything before allocating anything (see [c-abi.md](c-abi.md)).
 - Algorithms are written from the papers listed in [robustness.md](robustness.md). Do not
   port code from Triangle, whose licence restricts commercial use.
@@ -76,8 +69,8 @@ so `make asan` leaves them out.
 
 1. Change `toolchain` in `workspace.blood`, in a pull request of its own.
 2. Run `blood pkg lock`, then `make check test asan lib pytest`.
-3. The predicate tests compare with the exact oracle. If Blood's floating-point settings
-   changed (contraction, rounding), they fail; do not ship until they pass.
+3. Run `blood test pkg/triangulation pkg/bvh` at the matching Incantation revision
+   with the new toolchain to verify the rational predicate oracle and mesh queries.
 4. Copy the new `LICENSE` and `THIRD-PARTY-NOTICES.md` from the Blood release into
    `licenses/blood/`.
 5. Run `make bench` and commit the new `docs/benchmarks.md`.

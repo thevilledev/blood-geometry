@@ -19,5 +19,5 @@ jupyter lab examples/notebooks
 
 ## From Blood
 
-[cli](cli) is a small command-line program that uses the `geo` package directly, without the
+[cli](cli) is a small command-line program that uses the `incantation.triangulation` package directly, without the
 C layer or Python.

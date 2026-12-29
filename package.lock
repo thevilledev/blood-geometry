@@ -1,14 +1,20 @@
 Lock {
   deps: [
     LockedDep {
-      name: "rational"
-      url: "https://github.com/anomalyco/blood.git"
+      name: "incantation.bvh"
+      url: "https://github.com/thevilledev/blood-incantation.git"
       version: "0.1.0"
-      ref: "refs/tags/v0.0.23"
-      commit: "f3fc22cb0beab5bef698feaf274a7d472deb61af"
-      hash: "blake3:31f7c0eb051952262a91304a3be17f0fdc5135be10c2b7181a5d541a52a53c77"
-      path: "pkg/rational"
-      test_only: true
+      commit: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+      hash: "blake3:8ecd9c3adbbd27fa842cb128615def18852ce4e6d75057b05042acd22a541192"
+      path: "pkg/bvh"
+    }
+    LockedDep {
+      name: "incantation.triangulation"
+      url: "https://github.com/thevilledev/blood-incantation.git"
+      version: "0.1.0"
+      commit: "d3e237cf6e9b5d94ed143076b921ec00eebde634"
+      hash: "blake3:23357b8ba4c702c58a37e8815846975cd6f1262b7c76f371f968b0255cd5ff69"
+      path: "pkg/triangulation"
     }
   ]
 }

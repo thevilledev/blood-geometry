@@ -125,12 +125,12 @@ priv struct Built {
 
 priv fn build(verts: [f64], faces: [u32]) -> Built {
     let nf: u64 = faces.len() / 3
-    let most: u64 = geo.bvh_max_nodes(nf)
+    let most: u64 = incantation.bvh.bvh_max_nodes(nf)
     let boxes: Vec<f64> = Vec.filled(6 * most, 0.0)
     let links: Vec<u32> = Vec.filled(2 * most, 0)
     let order: Vec<u32> = Vec.filled(nf, 0)
     // Exports can only be called from a test body, so this helper uses what the export wraps.
-    let nodes: u64 = geo.bvh_build(verts, faces, mut boxes, mut links, mut order)
+    let nodes: u64 = incantation.bvh.bvh_build(verts, faces, mut boxes, mut links, mut order)
     boxes.truncate(6 * nodes)
     links.truncate(2 * nodes)
     Built { boxes, links, order }
@@ -144,7 +144,7 @@ test "mesh queries work end to end" {
     let verts: Vec<f64> = tetra_verts()
     let faces: Vec<u32> = tetra_faces()
     let i = info()
-    let most: u64 = geo.bvh_max_nodes(4)
+    let most: u64 = incantation.bvh.bvh_max_nodes(4)
     let boxes: Vec<f64> = Vec.filled(6 * most, 0.0)
     let links: Vec<u32> = Vec.filled(2 * most, 0)
     let order: Vec<u32> = Vec.filled(4, 0)
@@ -221,7 +221,7 @@ test "mesh errors are reported" {
     let far: Vec<f64> = [0.0, -1.0e200, 0.0]
     assert c_bvh_closest(verts, faces, b.boxes, b.links, b.order, far, mut near, mut i) == ERR_RANGE
     assert i[0] == 1
-    let edge: Vec<f64> = [geo.MAX_COORD, 0.0, 1.0e-300]
+    let edge: Vec<f64> = [incantation.triangulation.MAX_COORD, 0.0, 1.0e-300]
     assert c_bvh_closest(verts, faces, b.boxes, b.links, b.order, edge, mut near, mut i) == OK
 
     // A direction is judged by its largest component: zero is a miss, tiny or huge is refused.
