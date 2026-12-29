@@ -5,14 +5,14 @@ blood-geometry is released under the MIT License (see [LICENSE](LICENSE)).
 ## Blood
 
 The shared library in each wheel is compiled by the [Blood](https://github.com/anomalyco/blood)
-compiler and contains Blood's runtime and the parts of its standard library that blood-geometry
-uses. Blood is Copyright (c) 2026 Anomaly and released under the MIT License. Its licence and its
+compiler and contains the Blood runtime, standard library components and the
+rational number package used by polygon overlay. Blood is Copyright (c) 2026 Anomaly and released under the MIT License. Its licence and its
 own third-party notices are reproduced in [`licenses/blood/`](licenses/blood/), and are included
 in every wheel.
 
 ## Incantation
 
-The wheel includes `incantation.triangulation` and `incantation.bvh` under the
+The wheel includes the Incantation packages in [package.lock](package.lock) under the
 [Apache License 2.0](licenses/incantation/LICENSE).
 
 ## Algorithms

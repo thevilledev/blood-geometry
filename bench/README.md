@@ -29,6 +29,18 @@ The vertex case hits the first edge, so it measures the cost of checking the
 whole ring even when the point can be classified immediately. The uniform
 case includes the even-odd traversal for a mix of inside and outside points.
 
+## Spatial batch timings
+
+Run `PYTHONPATH=python/src python bench/spatial.py` from the repository root.
+It reports the median of five warm runs, including array preparation.
+The join measurements use the same 10,000 points and 2,500 squares, with
+index construction timed separately for the reusable path.
+
+On an Apple M1 Pro with Blood 0.0.25 and Python 3.12, constructing
+the index took 2.62 ms. A query batch took 2.74 ms with the index and
+10.97 ms with the one-shot join. These times depend on how many polygons
+each point touches.
+
 ## Rectangle candidates
 
 Run `PYTHONPATH=python/src python bench/boxes.py` after `make lib`. Each size

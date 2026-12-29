@@ -231,6 +231,10 @@ Use `propagate_two_body(state, elapsed, mu)` with a vector of time offsets to sa
 
 Use `sensor_footprint` for circular sensors and `visibility_windows` for sampled elevation thresholds. [API and array layouts](docs/visibility.md)
 
+## Combine polygon areas and reuse indexes
+
+Use [polygon overlay and prepared queries](docs/overlay.md) to dissolve overlaps, subtract exclusions and classify repeated batches.
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

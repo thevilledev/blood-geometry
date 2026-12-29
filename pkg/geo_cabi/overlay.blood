@@ -1,0 +1,61 @@
+namespace geo_cabi
+
+/// The size probe and fill share the same kernel. The three required
+/// capacities are in doubles, vertex offsets and ring offsets respectively.
+@export("geo_polygon_overlay")
+pub fn c_polygon_overlay(ax: [f64], ar: [u64], ap: [u64], bx: [f64], br: [u64], bp: [u64],
+        operation: u32, mut xy: [f64], mut rings: [u64], mut polys: [u64], mut info: [u64]) -> i32 {
+    let code = polygon_inputs(ax,bx,mut info)
+    if code != OK { return code }
+    let op: incantation.overlay.Operation = match operation {
+        0 => .Union
+        1 => .Intersection
+        2 => .Difference
+        _ => { return ERR_RANGE }
+    }
+    let .Some(result) = incantation.overlay.overlay(ax,ar,ap,bx,br,bp,op) else { return ERR_BAD_POLYGON }
+    if incantation.triangulation.first_bad_coord(result.vertices) != result.vertices.len() {
+        return ERR_BAD_POLYGON
+    }
+    info[0] = result.vertices.len()
+    info[1] = result.rings.len()
+    info[2] = result.polygons.len()
+    if xy.len() < info[0] || rings.len() < info[1] || polys.len() < info[2] { return ERR_OUTPUT }
+    for i: u64 in 0..info[0] { xy[i] = result.vertices[i] }
+    for i: u64 in 0..info[1] { rings[i] = result.rings[i] }
+    for i: u64 in 0..info[2] { polys[i] = result.polygons[i] }
+    OK
+}
+
+@export("geo_polygon_index_build")
+pub fn c_polygon_index_build(xy: [f64], rings: [u64], polygons: [u64],
+        mut boxes: [f64], mut links: [u64], mut info: [u64]) -> i32 {
+    let code = check_points2(xy,mut info)
+    if code != OK { return code }
+    if polygons.is_empty() { return ERR_SHAPE }
+    let size = c_box_size(polygons.len()-1,mut info)
+    if size != OK { return size }
+    if boxes.len() < info[0] || links.len() < info[1] { return ERR_OUTPUT }
+    if !incantation.spatial_join.packed_build(xy,rings,polygons,BOX_FANOUT,
+            mut boxes[0..info[0]],mut links[0..info[1]]) { return ERR_BAD_POLYGON }
+    OK
+}
+
+@export("geo_polygon_index_query")
+pub fn c_polygon_index_query(xy: [f64], rings: [u64], polygons: [u64],
+        boxes: [f64], links: [u64], points: [f64], mut offsets: [u64], mut ids: [u64],
+        mut labels: [i8], mut info: [u64]) -> i32 {
+    let code = check_points2(points,mut info)
+    if code != OK { return code }
+    if polygons.is_empty() { return ERR_SHAPE }
+    let check = check_box_storage(polygons.len()-1,boxes,links,mut info)
+    if check != OK { return check }
+    let .Some(m) = incantation.spatial_join.packed_query(xy,rings,polygons,boxes,links,points)
+        else { return ERR_BAD_POLYGON }
+    info[0] = m.ids.len()
+    info[1] = m.offsets.len()
+    if offsets.len() < info[1] || ids.len() < info[0] || labels.len() < info[0] { return ERR_OUTPUT }
+    for i: u64 in 0..info[1] { offsets[i] = m.offsets[i] }
+    for i: u64 in 0..info[0] { ids[i] = m.ids[i]; labels[i] = m.labels[i] }
+    OK
+}

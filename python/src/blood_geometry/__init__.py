@@ -113,7 +113,18 @@ from ._visibility import (
     visibility_windows,
 )
 
+from ._overlay import (
+    polygon_union,
+    polygon_intersection,
+    polygon_difference,
+    PolygonIndex,
+)
+
 __all__ = [
+    "polygon_union",
+    "polygon_intersection",
+    "polygon_difference",
+    "PolygonIndex",
     "line_of_sight",
     "look_angles",
     "ground_intercept",
