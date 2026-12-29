@@ -45,3 +45,17 @@ test "broadcast ray-plane validates row order across repeated planes" {
     assert c_ray_plane_broadcast(o,d,pt,normal,s,mut out,mut info[0..7]) == ERR_SHAPE
     assert c_ray_plane_broadcast(o,[],pt,pt,[1,0,1,1],mut out,mut info) == OK && info[0] == 0
 }
+
+test "broadcast rays distinguish overflow from invalid coordinates" {
+    let o: Vec<f64> = [-1e308,0.0,0.0, 0.0,0.0,0.0]
+    let d: Vec<f64> = [1.0,0.0,0.0, 0.0,1.0,0.0]
+    let pt: Vec<f64> = [1e308,0.0,0.0, 0.0,0.0,std.f64.INFINITY]
+    let normal: Vec<f64> = [1.0,0.0,0.0]
+    let out: Vec<f64> = Vec.filled(3,9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_ray_plane_broadcast(o,d,pt,normal,[2,2,2,1],mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 20 && out[0] == 9.0 && out[1] == 9.0
+    pt[5] = 0.0
+    assert c_ray_plane_broadcast(o,d,pt,normal,[2,2,2,1],mut out,mut info) == OK
+    assert info[0] == 2 && out[0] == std.f64.INFINITY && out[1].is_nan() && out[2] == 9.0
+}

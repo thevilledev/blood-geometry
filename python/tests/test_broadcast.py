@@ -84,6 +84,21 @@ def test_plane_rows_against_packed(mask):
     np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
 
 
+def test_ray_plane_overflow_and_parallel_inputs():
+    origin = np.array([[-1e308, 0., 0.], [0., 0., 0.], [1., 0., 0.]])
+    direction = np.array([[1., 0., 0.], [0., 1., 0.], [-1., 0., 0.]])
+    point = np.array([[1e308, 0., 0.], [0., 0., 0.], [1., 0., 0.]])
+    normal = np.array([1., 0., 0.])
+    args = (origin, direction, point, normal)
+    expected = _batch.evaluate("geo_ray_plane", (), *((a, (3,)) for a in args))
+    actual = bg.ray_plane(*args)
+    assert np.isposinf(actual[0]) and np.isnan(actual[1]) and np.signbit(actual[2])
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    point[1, 2] = np.inf
+    with pytest.raises(ValueError, match="flat index 20$"):
+        bg.ray_plane(*args)
+
+
 def test_per_plane_first_error():
     rays = np.ones((3, 1, 3))
     normals = np.ones((1, 4099, 3))

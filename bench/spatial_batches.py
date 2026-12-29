@@ -123,6 +123,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=CASES)
     parser.add_argument("--baseline", type=Path, help="checkout of the original release build")
+    parser.add_argument("--previous", type=Path, help="also measure an intermediate release build")
     parser.add_argument("--threads", type=int, nargs="+", default=[1, 8])
     parser.add_argument("--size", type=int, default=1_000_000)
     parser.add_argument("--repeat", type=int, default=7)
@@ -136,7 +137,10 @@ def main():
         parser.error("provide a baseline checkout and positive sizes, repetitions and threads")
 
     script = Path(__file__).resolve()
-    builds = {"baseline": args.baseline.resolve(), "optimized": script.parents[1]}
+    builds = {"baseline": args.baseline.resolve()}
+    if args.previous:
+        builds["previous"] = args.previous.resolve()
+    builds["optimized"] = script.parents[1]
     results = []
     with tempfile.TemporaryDirectory() as tmp:
         for count in args.threads:
@@ -154,11 +158,22 @@ def main():
                 times[name] = json.loads(raw)
             for op, samples in times["baseline"].items():
                 old, new = median(samples), median(times["optimized"][op])
+                extra = ""
+                if args.previous:
+                    prev = median(times["previous"][op])
+                    extra = f", {prev/new:.2f}x vs previous ({prev:.3f} ms)"
                 print(f"{op} BLOOD_THREADS={count}, {old:.3f} -> {new:.3f} ms, "
-                      f"{old/new:.2f}x, bitwise identical", flush=True)
+                      f"{old/new:.2f}x{extra}, bitwise identical", flush=True)
             results.append({"threads": count, "ms": times})
     if args.json:
-        args.json.write_text(json.dumps({"rows": args.size, "runs": results}, indent=2) + "\n")
+        revisions = {
+            name: subprocess.check_output(
+                ["git", "describe", "--always", "--dirty", "--abbrev=40", "--exclude=*"],
+                cwd=root, text=True).strip()
+            for name, root in builds.items()
+        }
+        report = dict(rows=args.size, seed=42, revisions=revisions, runs=results)
+        args.json.write_text(json.dumps(report, indent=2) + "\n")
 
 
 if __name__ == "__main__":
