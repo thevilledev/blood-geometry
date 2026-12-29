@@ -5,6 +5,10 @@
 PyO3 brought the small batches down to 64 ms. For one large batch, the
 difference between the two bindings was under 0.1%.
 
+**Broadcast inputs.** All 15 [broadcast benchmarks](#broadcasting-and-per-row-inputs)
+exceeded 10× on eight workers. On one worker, distinct affine matrices
+and the two ray-plane cases remained below that target.
+
 **Shared spatial inputs.** On a million rows, [affine transforms,
 ray-plane intersections and line of sight](#shared-spatial-inputs)
 ran 10.11–20.69× faster on one worker and 18.02–100.10× faster on eight
@@ -40,6 +44,8 @@ The packed baseline runs serially at either setting.
 | 3D vectors, grid | 33.955 → 3.364 | 10.09× | 33.947 → 1.796 | 18.90× |
 | [Ray-plane, rows](../bench/row_plane.json) | 38.920 → 5.039 | 7.72× | 38.883 → 1.558 | 24.95× |
 | Ray-plane, grid | 39.062 → 4.974 | 7.85× | 38.897 → 1.318 | 29.50× |
+| [Line of sight, rows](../bench/row_visibility.json) | 82.565 → 7.155 | 11.54× | 82.409 → 1.383 | 59.59× |
+| Line of sight, grid | 82.301 → 4.712 | 17.47× | 82.681 → 0.936 | 88.35× |
 
 The first three cases use a 3D matrix with a leading singleton axis,
 rays with a repeated origin and singleton plane point, and a repeated
@@ -51,7 +57,9 @@ views. Geometry can read each constant item once per chunk.
 produce one million results without constructing expanded operands.
 Affine grids vary matrices down rows and points or vectors across columns.
 Ray grids pair 1,000 rays with 1,000 planes. In the row case all four
-fields vary independently.
+fields vary independently. Visibility grids pair 1,000 observers and
+their respective ellipsoids with 1,000 targets. All three fields vary
+in the row case.
 
 The [runner](../bench/spatial_batches.py) uses the [same machine and
 software](#reproduce) as the shared-input study. It starts fresh processes
@@ -69,6 +77,35 @@ make deps lib
 python bench/spatial_batches.py broadcast --baseline ../geometry-broadcast-base --json build/broadcast.json
 python bench/spatial_batches.py row-affine --baseline ../geometry-broadcast-base --json build/row_affine.json
 python bench/spatial_batches.py row-plane --baseline ../geometry-broadcast-base --json build/row_plane.json
+python bench/spatial_batches.py row-visibility --baseline ../geometry-broadcast-base --json build/row_visibility.json
+```
+
+### Broadcast inputs compared with NumPy
+
+This [separate comparison](../bench/broadcast_numpy.json) alternates
+Geometry and NumPy on the same buffers with one worker each. Timings
+are medians in milliseconds. NumPy uses `einsum` for paired transforms
+and dot products, batched matrix multiplication for affine grids,
+masked division for forward hits and closest points for visibility.
+The revision in the raw report records the ray-plane merge with local
+visibility changes included in the same commit as the report.
+
+| Operation | Geometry rows | NumPy rows | Geometry grid | NumPy grid |
+|---|---:|---:|---:|---:|
+| 2D points | 3.433 | 8.113 | 1.955 | 6.873 |
+| 2D vectors | 3.621 | 6.591 | 1.951 | 5.198 |
+| 3D points | 5.491 | 13.091 | 3.361 | 8.985 |
+| 3D vectors | 5.969 | 10.363 | 3.340 | 6.755 |
+| Ray-plane | 5.050 | 12.782 | 5.000 | 14.236 |
+| Line of sight | 7.144 | 17.774 | 4.763 | 23.035 |
+
+The masks agree exactly. Transform and ray comparisons allow absolute
+error of 1e-10, with relative tolerances of 1e-12 and 1e-9 respectively.
+Nearly parallel rays magnify differences in the order of dot products.
+The before-and-after Geometry checks above require every bit to agree.
+
+```sh
+PYTHONPATH=python/src python bench/compare.py --broadcast-only --json build/broadcast_numpy.json
 ```
 
 ## Shared spatial inputs

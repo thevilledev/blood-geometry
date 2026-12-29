@@ -12,7 +12,8 @@ from ._ellipsoid import WGS84
 def line_of_sight(start: ArrayLike, end: ArrayLike, axes: ArrayLike) -> NDArray[np.bool_]:
     """Return a visibility mask for segments against a centred ellipsoid."""
     return evaluate("geo_line_of_sight", (), (start, (3,)), (end, (3,)), (axes, (3,)),
-                    shared="geo_line_of_sight_shared", shared_dtype=np.bool_).astype(bool, copy=False)
+                    shared="geo_line_of_sight_shared",
+                    broadcast="geo_line_of_sight_broadcast", shared_dtype=np.bool_).astype(bool, copy=False)
 
 
 def look_angles(origin: ArrayLike, target: ArrayLike, ellipsoid: ArrayLike = WGS84) -> NDArray[np.float64]:

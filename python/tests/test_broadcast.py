@@ -94,3 +94,61 @@ def test_per_plane_first_error():
     rays[2, 0, 0] = 1
     with pytest.raises(ValueError, match="at row 4097$"):
         bg.ray_plane(rays, [1, 0, 0], [1, 1, 1], normals)
+
+
+@pytest.mark.parametrize("mask", range(8))
+def test_observer_rows_against_packed(mask):
+    rng = np.random.default_rng(42)
+    a, b, axes = [rng.normal(size=((31, 1, 3) if mask & (1 << i) else (1, 151, 3)))
+                  for i in range(3)]
+    axes = np.abs(axes) + .1
+    a[0, 0], b[0, 0], axes[0, 0] = [-2, 1, 0], [2, 1, 0], [1, 1, 1]
+    expected = _batch.evaluate("geo_line_of_sight", (), (a, (3,)), (b, (3,)), (axes, (3,)))
+    actual = bg.line_of_sight(a, b, axes)
+    assert actual.dtype == np.bool_ and actual[0, 0]
+    np.testing.assert_array_equal(actual, expected.astype(bool))
+
+
+def test_observer_rows_preserve_tangency_and_errors():
+    count = 8195
+    axes = np.random.default_rng(42).uniform(.25, 4., size=(count, 3))
+    start = axes * [-2., 1., 0.]
+    end = axes * [2., 1., 0.]
+    end[:, 1] *= 1 + np.arange(-4097, 4098) * np.finfo(float).eps
+    expected = _batch.evaluate("geo_line_of_sight", (), (start, (3,)), (end, (3,)), (axes, (3,)))
+    np.testing.assert_array_equal(bg.line_of_sight(start, end, axes), expected.astype(bool))
+    axes[4100, 2] = 0
+    end[-1, 0] = np.inf
+    with pytest.raises(ValueError, match=f"flat index {8194*9+3}$"):
+        bg.line_of_sight(start, end, axes)
+    end[-1, 0] = 1
+    with pytest.raises(ValueError, match="at row 4100$"):
+        bg.line_of_sight(start, end, axes)
+
+
+def test_mixed_broadcast_calls_across_threads():
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Barrier
+
+    rng = np.random.default_rng(42)
+    xyz = rng.normal(size=(1, 131, 3))
+    origins = rng.normal(size=(127, 1, 3))
+    axes = rng.uniform(.25, 2., size=(127, 1, 3))
+    matrix = rng.normal(size=(127, 1, 3, 4))
+    for a in (xyz, origins, axes, matrix):
+        a.setflags(write=False)
+    calls = [(bg.transform_points3d, matrix, xyz),
+             (bg.ray_plane, origins, origins, xyz, xyz),
+             (bg.line_of_sight, origins, xyz, axes)]
+    expected = [fn(*args).tobytes() for fn, *args in calls]
+    barrier = Barrier(len(calls))
+
+    def check(offset):
+        barrier.wait()
+        for i in range(6):
+            k = (offset + i) % len(calls)
+            fn, *args = calls[k]
+            assert fn(*args).tobytes() == expected[k]
+
+    with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+        list(pool.map(check, range(len(calls))))

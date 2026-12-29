@@ -113,3 +113,52 @@ pub fn c_line_of_sight_shared(start: [f64], targets: [f64], axes: [f64],
     for i: u64 in 0..count { out[i] = staged[i] }
     OK
 }
+
+/// Supply observer, target and semi-axis batch shapes padded to the same rank.
+@export("geo_line_of_sight_broadcast")
+pub fn c_line_of_sight_broadcast(starts: [f64], targets: [f64], axes: [f64],
+        shapes: [u64], mut out: [u8], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || starts.len()%3 != 0 || targets.len()%3 != 0 ||
+            axes.len()%3 != 0 { return ERR_SHAPE }
+    let .Some(p) = incantation.broadcast.plan(shapes,
+        [starts.len()/3,targets.len()/3,axes.len()/3]) else { return ERR_SHAPE }
+    if p.count > std.u64.MAX/9 { return ERR_TOO_MANY }
+    info[0] = p.count
+    if out.len() < p.count { return ERR_OUTPUT }
+    if p.count == 0 { return OK }
+    let staged: Vec<u8> = Vec.filled(p.count,0)
+    let step: u64 = 4096
+    let failed = std.sync.Atomic.new(false)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut staged[0..p.count],step) { index, mut chunk =>
+            let i: u64 = 0
+            while i < chunk.len() {
+                let row = index*step+i
+                let n = p.span(row,chunk.len()-i)
+                let (a,b) = p.range(0,row,n)
+                let (c,d) = p.range(1,row,n)
+                let (e,f) = p.range(2,row,n)
+                if !incantation.visibility.visible_rows(starts[3*a..3*b],
+                        targets[3*c..3*d],axes[3*e..3*f],mut chunk[i..i+n]) {
+                    failed.store(true,.Relaxed)
+                    break
+                }
+                i += n
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        let ends = std.num.min(bad_field(p,0,starts,3,9,0),bad_field(p,1,targets,3,9,3))
+        let bad = std.num.min(ends,bad_field(p,2,axes,3,9,6))
+        if bad != std.u64.MAX { info[0] = bad; return ERR_NOT_FINITE }
+        for row: u64 in 0..p.count {
+            if incantation.visibility.visible(triple(starts[3*p.offset(0,row)..]),
+                    triple(targets[3*p.offset(1,row)..]),triple(axes[3*p.offset(2,row)..])) is .None {
+                info[0] = row
+                return ERR_RANGE
+            }
+        }
+    }
+    for i: u64 in 0..p.count { out[i] = staged[i] }
+    OK
+}
