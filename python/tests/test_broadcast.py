@@ -39,3 +39,32 @@ def test_broadcast_shape_and_error_positions():
     with pytest.raises(ValueError, match="flat index 1$"):
         bg.transform_vectors2d(np.broadcast_to([[1, np.nan, 0], [0, 1, 0]], (5, 2, 3)),
                                np.ones((5, 2)))
+
+
+@pytest.mark.parametrize("d", [2, 3])
+@pytest.mark.parametrize("kind", ["points", "vectors"])
+def test_matrix_rows_against_packed(d, kind):
+    rng = np.random.default_rng(42)
+    name = f"transform_{kind}{d}d"
+    for a, b in [((8195,), (8195,)), ((37, 1, 3, 1), (5, 1, 17)), ((97, 109), ())]:
+        m = rng.normal(size=a + (d, d+1))[..., ::-1]
+        x = rng.normal(size=b + (d,)).astype(">f4")
+        m.setflags(write=False)
+        x.setflags(write=False)
+        expected = _batch.evaluate("geo_" + name, (d,), (m, (d, d+1)), (x, (d,)))
+        actual = getattr(bg, name)(m, x)
+        assert actual.dtype == expected.dtype and actual.shape == expected.shape
+        np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+
+
+def test_matrix_grid_error_order():
+    m = np.broadcast_to(np.eye(3, 4), (5, 1, 3, 4)).copy()
+    x = np.zeros((1, 4097, 3))
+    m[1, 0, 0, 0] = 2
+    x[0, 15, 0] = 1e308
+    m[3, 0, 2, 3] = np.inf
+    with pytest.raises(ValueError, match=f"flat index {3*4097*15+11}$"):
+        bg.transform_vectors3d(m, x)
+    m[3, 0, 2, 3] = 0
+    with pytest.raises(ValueError, match="at row 4112$"):
+        bg.transform_points3d(m, x)

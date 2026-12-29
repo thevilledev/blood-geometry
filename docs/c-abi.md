@@ -193,3 +193,20 @@ for measurements with one and four workers.
 
 Any thread may call the library without registering first. Blood keeps a little memory for
 each calling thread and frees it when the thread ends; `geo_thread_leave()` frees it earlier.
+
+## Broadcast batches
+
+For spatial exports that take a `shapes` slice, store each input separately
+in row-major order. Pass pointer and element-count pairs. Supply a flat
+`uint64_t` shape table containing the batch dimensions of each input in
+argument order. Pad shorter shapes on the left with ones. Exclude the
+dimensions of each item. For example, two matrices and three points can
+form a grid with `[2, 1, 1, 3]`. An empty table denotes scalar operands.
+
+The table must describe each buffer exactly. Matching axes must be equal
+or one. The output follows the broadcast shape in row-major order.
+The eight-slot info buffer reports the item count on success, the required
+output length in elements for a short buffer, or the first failing row for
+a domain error. Nonfinite values take precedence over domain errors and
+use the flat index in the equivalent packed input. Errors leave the output
+untouched. The original packed exports remain available.
