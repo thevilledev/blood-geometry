@@ -1,0 +1,148 @@
+namespace geo_cabi
+
+/// Intersect forward rays with a sphere. Misses return NaN.
+@export("geo_ray_sphere")
+pub fn c_ray_sphere(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 10, 2, mut out, mut info) { r, mut y =>
+        hit_sphere(r, mut y)
+    }
+}
+
+/// Intersect forward rays with a ellipsoid. Misses return NaN.
+@export("geo_ray_ellipsoid")
+pub fn c_ray_ellipsoid(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 12, 2, mut out, mut info) { r, mut y =>
+        hit_ellipsoid(r, mut y)
+    }
+}
+
+/// Intersect forward rays with a plane. Misses return NaN.
+@export("geo_ray_plane")
+pub fn c_ray_plane(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 12, 1, mut out, mut info) { r, mut y =>
+        hit_plane(r, mut y)
+    }
+}
+
+/// Intersect forward rays with a box. Misses return NaN.
+@export("geo_ray_box")
+pub fn c_ray_box(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 12, 2, mut out, mut info) { r, mut y =>
+        hit_box(r, mut y)
+    }
+}
+
+/// Intersect forward rays with a capsule. Misses return NaN.
+@export("geo_ray_capsule")
+pub fn c_ray_capsule(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 13, 2, mut out, mut info) { r, mut y =>
+        hit_capsule(r, mut y)
+    }
+}
+
+/// Project onto a closed segment, including zero-length segments.
+@export("geo_closest_segment3d")
+pub fn c_closest_segment3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 9, 3, mut out, mut info) { r, mut y =>
+        nearest_segment(r, mut y)
+    }
+}
+
+/// Return the Euclidean point-to-segment distance.
+@export("geo_segment_distance3d")
+pub fn c_segment_distance3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 9, 1, mut out, mut info) { r, mut y =>
+        nearest_segment(r, mut y)
+    }
+}
+
+/// Return the signed distance to a box, negative inside.
+@export("geo_box_distance3d")
+pub fn c_box_distance3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 9, 1, mut out, mut info) { r, mut y =>
+        gap_box(r, mut y)
+    }
+}
+
+/// Return two planar contact endpoints or NaNs for disjoint segments.
+@export("geo_segment_intersection")
+pub fn c_segment_intersection(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 4, mut out, mut info) { r, mut y =>
+        segment_contact(r, mut y)
+    }
+}
+
+priv fn triple(r: [f64]) -> incantation.geometry3d.V {
+    incantation.geometry3d.V.read(r)
+}
+
+priv fn forward(pair: Option<(f64,f64)>, mut y: [f64]) -> bool {
+    if pair is .Some((a,b)) {
+        if b >= 0.0 {
+            y[0] = std.num.max(0.0,a)
+            y[1] = b
+            return true
+        }
+    }
+    y[0] = std.f64.NAN
+    y[1] = std.f64.NAN
+    true
+}
+
+priv fn hit_sphere(r: [f64], mut y: [f64]) -> bool {
+    r[9] > 0.0 && forward(incantation.geometry3d.sphere(triple(r),triple(r[3..]),triple(r[6..]),r[9]),mut y)
+}
+
+priv fn hit_ellipsoid(r: [f64], mut y: [f64]) -> bool {
+    if r[9] <= 0.0 || r[10] <= 0.0 || r[11] <= 0.0 { return false }
+    forward(incantation.geometry3d.ellipsoid(triple(r),triple(r[3..]),triple(r[6..]),triple(r[9..])),mut y)
+}
+
+priv fn hit_plane(r: [f64], mut y: [f64]) -> bool {
+    let n = triple(r[9..])
+    if n.norm() == 0.0 { return false }
+    let t = incantation.geometry3d.plane(triple(r),triple(r[3..]),triple(r[6..]),n) ?? -1.0
+    y[0] = if t >= 0.0 { t } else { std.f64.NAN }
+    true
+}
+
+priv fn hit_box(r: [f64], mut y: [f64]) -> bool {
+    for k: u64 in 0..3 { if r[6+k] > r[9+k] { return false } }
+    forward(incantation.geometry3d.box_interval(r[0..3],r[3..6],r[6..9],r[9..12]),mut y)
+}
+
+priv fn hit_capsule(r: [f64], mut y: [f64]) -> bool {
+    r[12] > 0.0 && forward(incantation.geometry3d.capsule(triple(r),triple(r[3..]),
+        triple(r[6..]),triple(r[9..]),r[12]),mut y)
+}
+
+priv fn nearest_segment(r: [f64], mut y: [f64]) -> bool {
+    let p = triple(r)
+    let q = incantation.geometry3d.closest_segment(p,triple(r[3..]),triple(r[6..]))
+    if y.len() == 1 { y[0] = p.sub(q).norm() } else { q.write(mut y) }
+    true
+}
+
+priv fn gap_box(r: [f64], mut y: [f64]) -> bool {
+    for k: u64 in 0..3 { if r[3+k] > r[6+k] { return false } }
+    y[0] = incantation.geometry3d.box_distance(triple(r),triple(r[3..]),triple(r[6..]))
+    true
+}
+
+priv fn segment_xy(r: [f64]) -> incantation.geometry.Segment {
+    incantation.geometry.Segment {
+        a: incantation.geometry.Point { x: r[0], y: r[1] }
+        b: incantation.geometry.Point { x: r[2], y: r[3] }
+    }
+}
+
+priv fn segment_contact(r: [f64], mut y: [f64]) -> bool {
+    let .Some(contact) = incantation.geometry.segment_intersection(segment_xy(r),segment_xy(r[4..]))
+        else { return false }
+    match contact {
+        .Disjoint => { for i: u64 in 0..4 { y[i] = std.f64.NAN } }
+        .Touch(p) => { y[0] = p.x; y[1] = p.y; y[2] = p.x; y[3] = p.y }
+        .Overlap(s) => { y[0] = s.a.x; y[1] = s.a.y; y[2] = s.b.x; y[3] = s.b.y }
+    }
+    true
+}
