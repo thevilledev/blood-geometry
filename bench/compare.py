@@ -90,13 +90,13 @@ def transforms(run, n, *, shared_only=False):
         matrix = rng.normal(size=(d, d + 1))
         points = rng.normal(size=(n, d))
         run.compare(f"{d}D affine", n, {
-            "Geometry": lambda: transform(matrix, points),
+            "This library": lambda: transform(matrix, points),
             "NumPy": lambda: affine(matrix, points),
         })
         if shared_only:
             vectors = getattr(bg, f"transform_vectors{d}d")
             run.compare(f"{d}D vectors", n, {
-                "Geometry": lambda: vectors(matrix, points),
+                "This library": lambda: vectors(matrix, points),
                 "NumPy": lambda: points @ matrix[:, :-1].T,
             })
     if shared_only:
@@ -129,7 +129,7 @@ def spatial(run, n, *, shared_only=False):
         return t
 
     run.compare("Ray-plane", n, {
-        "Geometry": lambda: bg.ray_plane(origin, directions, plane, normal),
+        "This library": lambda: bg.ray_plane(origin, directions, plane, normal),
         "NumPy": plane_hit,
     })
     axes = np.array([1.2, 1., 0.9])
@@ -142,7 +142,7 @@ def spatial(run, n, *, shared_only=False):
         return np.einsum("ij,ij->i", nearest, nearest) >= (1 - 2e-15)**2
 
     run.compare("Ellipsoid visibility", n, {
-        "Geometry": lambda: bg.line_of_sight(origin, directions, axes),
+        "This library": lambda: bg.line_of_sight(origin, directions, axes),
         "NumPy": visible,
     })
     if shared_only:
@@ -151,7 +151,7 @@ def spatial(run, n, *, shared_only=False):
     queries = rng.random((n // 10, 3))
     ours, theirs = bg.KDTree(points), cKDTree(points)
     run.compare("3D nearest", len(queries), {
-        "Geometry": lambda: ours.nearest(queries),
+        "This library": lambda: ours.nearest(queries),
         "SciPy": lambda: theirs.query(queries, k=[1], workers=1)[::-1],
     })
 
@@ -166,7 +166,7 @@ def geodesy(run, n):
     ]:
         other = pyproj.Transformer.from_crs(source, dest, always_xy=True)
         run.compare(name, n, {
-            "Geometry": lambda: project(points),
+            "This library": lambda: project(points),
             "pyproj": lambda: np.column_stack(other.transform(*points.T, errcheck=True)),
         }, atol=1e-7)
     parts = np.array_split(ll, 4)
@@ -185,11 +185,11 @@ def tracks(run, n):
     values = path[:, 0].copy()
     q = rng.uniform(0, 100, n)
     run.compare("Natural cubic", n, {
-        "Geometry": lambda: bg.cubic_spline(knots, values, q),
+        "This library": lambda: bg.cubic_spline(knots, values, q),
         "SciPy": lambda: CubicSpline(knots, values, bc_type="natural")(q),
     })
     run.compare("3D linear track", n, {
-        "Geometry": lambda: bg.resample_track(knots, path, q),
+        "This library": lambda: bg.resample_track(knots, path, q),
         "NumPy": lambda: np.column_stack([np.interp(q, knots, col) for col in path.T]),
     })
 
@@ -214,13 +214,14 @@ def orbit(run, n):
     # Measure fresh calls separately to avoid evicting the reused grid.
     run.compare("Two-body, fresh", n, {
         "SciPy": lambda: np.ascontiguousarray(integrate(t_eval=t).y.T),
-        "Geometry": lambda: bg.propagate_two_body(initial, t.view(), mu),
-        "Geometry dense": lambda: bg.propagate_two_body(initial, t, mu, dense=True),
+        "This library": lambda: bg.propagate_two_body(initial, t.view(), mu),
+        "Exact": lambda: bg.propagate_two_body(initial, t.view(), mu, dense=False),
     }, atol=1e-6, rtol=0)
     solution = integrate(dense_output=True).sol
     run.compare("Two-body, reused", n, {
         "SciPy solution": lambda: np.ascontiguousarray(solution(t).T),
-        "Geometry": lambda: bg.propagate_two_body(initial, t, mu),
+        "This library": lambda: bg.propagate_two_body(initial, t, mu),
+        "Exact": lambda: bg.propagate_two_body(initial, t, mu, dense=False),
     }, atol=1e-6, rtol=0)
     states = bg.propagate_two_body(initial, t, mu)
     rate = 7.292115e-5
@@ -238,12 +239,12 @@ def orbit(run, n):
         return out
 
     run.compare("Inertial to fixed, fresh", n, {
-        "Geometry": lambda: bg.inertial_to_fixed(states, angle.view(), rate),
+        "This library": lambda: bg.inertial_to_fixed(states, angle.view(), rate),
         "NumPy": lambda: fixed(np.cos(angle), np.sin(angle)),
     })
     c, s = np.cos(angle), np.sin(angle)
     run.compare("Inertial to fixed, reused", n, {
-        "Geometry": lambda: bg.inertial_to_fixed(states, angle, rate),
+        "This library": lambda: bg.inertial_to_fixed(states, angle, rate),
         "NumPy factors": lambda: fixed(c, s),
     })
 
@@ -270,38 +271,15 @@ def polygons(run, n):
 
     points = shapely.points(xy)
     run.compare("Indexed coverage", n, {
-        "Geometry": join,
+        "This library": join,
         "Shapely from XY": lambda: covered_by(shapely.points(xy)),
         "Shapely points ready": lambda: covered_by(points),
     })
 
-    # Isolate eager success-path labels from the rest of _pack. These two
-    # variants measure only validation and return the same total vertex count.
-    def eager():
-        total = 0
-        for i, (shell, _) in enumerate(parcels):
-            total += len(_native.as_points(shell, f"polygons[{i}].exterior", 2))
-        return np.int64(total)
-
-    def deferred():
-        total = 0
-        for i, (shell, _) in enumerate(parcels):
-            try:
-                total += len(_native.as_points(shell, "exterior", 2))
-            except ValueError as exc:
-                raise ValueError(f"polygons[{i}].{exc}") from None
-        return np.int64(total)
-
-    run.compare("Ring validation", count, {"Eager": eager, "Deferred": deferred})
-
-    # Valid uniform quadrilaterals only. Copy the coordinates to retain the
-    # index's snapshot ownership. Arbitrary rings would need explicit offsets.
-    def dense():
-        offsets = np.arange(count + 1, dtype=np.uint64)
-        return squares.reshape(-1, 2).copy(), offsets * 4, offsets
-
-    run.compare("Pack quadrilaterals", count, {
-        "Current": lambda: _polygons._pack(parcels), "Dense": dense,
+    # Compare both public input formats including snapshot ownership.
+    run.compare("Polygon packing", count, {
+        "Pairs": lambda: _polygons._pack(parcels),
+        "Stack": lambda: _polygons._pack(squares),
     }, atol=0, rtol=0)
 
 
@@ -376,13 +354,13 @@ def broadcast_cases(run, n):
 
     for name, fn, args in row_affine(bg, n):
         run.compare(name, n, {
-            "Geometry": lambda: fn(*args),
+            "This library": lambda: fn(*args),
             "NumPy": lambda: transform(*args, vector="vectors" in name),
         })
     for cases, reference in [(row_plane, hits), (row_visibility, visible)]:
         for name, fn, args in cases(bg, n):
             run.compare(name, n, {
-                "Geometry": lambda: fn(*args),
+                "This library": lambda: fn(*args),
                 "NumPy": lambda: reference(*args),
             }, rtol=1e-9)
 

@@ -102,7 +102,7 @@ def test_dense_samples_preserve_epoch_and_invariants():
     t = np.linspace(-12., 12., 4097, dtype=">f8")[::-1]
     t[41] = t[40]
     t.setflags(write=False)
-    reference = bg.propagate_two_body(rv, t, mu)
+    reference = bg.propagate_two_body(rv, t, mu, dense=False)
     states = bg.propagate_two_body(rv, t, mu, dense=True)
     assert states.shape == (4097, 6) and states.dtype == np.float64
     np.testing.assert_array_equal(states[2048], rv)
@@ -120,7 +120,7 @@ def test_dense_samples_preserve_epoch_and_invariants():
 def test_dense_fallback_and_errors(speed):
     state = [1., 0., 0., 0., speed, 0.]
     times = np.arange(4099, dtype=float)
-    expected = bg.propagate_two_body(state, times, 1.)
+    expected = bg.propagate_two_body(state, times, 1., dense=False)
     actual = bg.propagate_two_body(state, times, 1., dense=True)
     np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
     assert bg.propagate_two_body(state, times[:0], 1., dense=True).shape == (0, 6)
@@ -134,7 +134,7 @@ def test_dense_fallback_and_errors(speed):
 def test_dense_retries_smaller_blocks_and_preserves_input_order():
     rv = np.array([1., 0., 0., 0., 1., 0.])
     times = np.linspace(-.08, .08, 4191).reshape(3, -1)[:, ::-1]
-    expected = bg.propagate_two_body(rv, times, 1.)
+    expected = bg.propagate_two_body(rv, times, 1., dense=False)
     actual = bg.propagate_two_body(rv, times, 1., dense=True)
     np.testing.assert_allclose(actual, expected, rtol=0., atol=5e-14)
 
@@ -182,7 +182,7 @@ def test_repeated_epochs_recompute_states_and_reject_changed_keys(speed):
 
     def check(mu):
         expected = bg.propagate_two_body(rv, times, np.full(times.shape, mu))
-        actual = bg.propagate_two_body(rv, times, mu)
+        actual = bg.propagate_two_body(rv, times, mu, dense=False)
         np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
         actual.fill(np.inf)
 
@@ -213,10 +213,47 @@ def test_phase_grid_does_not_keep_times_alive_or_serve_dense_queries():
     state = [1., 0., 0., 0., 1., 0.]
     bg.propagate_two_body(state, times, 1., dense=True)
     assert _orbits._epochs.lookup(times, 4, 2) is None
-    bg.propagate_two_body(state, times, 1.)
+    bg.propagate_two_body(state, times, 1., dense=False)
     terms = _orbits._epochs.lookup(times, 4, 2)
     assert terms is not None and not terms.flags.writeable
     grid, owner = weakref.ref(terms), weakref.ref(times)
     del terms, times
     gc.collect()
     assert owner() is None and grid() is None
+
+
+@pytest.mark.parametrize("length,speed", [(1., 1.), (7000., 7.5), (1e-50, 1e30), (1e50, 1e-30)])
+def test_automatic_sampling_matches_scaled_independent_solves(length, speed):
+    rng = np.random.default_rng(22)
+    mu = length * speed**2
+    for radial, alpha in [(-.124, .876), (0., 1.), (.124, 1.124)]:
+        axes = np.linalg.qr(rng.normal(size=(3, 3)))[0]
+        v = radial * axes[0] + np.sqrt(2. - alpha - radial**2) * axes[1]
+        state = np.r_[length * axes[0], speed * v]
+        period = 2*np.pi / alpha**1.5
+        for center in (0., -period, period/2, period - .011):
+            offsets = np.linspace(.0078125, -.0078125, 1025)
+            rng.shuffle(offsets)
+            times = (center + offsets) * (length / speed)
+            times[10] = times[9]
+            expected = bg.propagate_two_body(state, times, np.full_like(times, mu))
+            exact = bg.propagate_two_body(state, times, mu, dense=False)
+            np.testing.assert_array_equal(exact.view(np.uint64), expected.view(np.uint64))
+            actual = bg.propagate_two_body(state, times, mu)
+            error = np.abs(actual - expected).reshape(-1, 2, 3).max(axis=(0, 2))
+            assert np.all(error / [length, speed] < 5e-14)
+            if center == 0.:
+                np.testing.assert_array_equal(actual[times == 0.][0], state)
+
+
+def test_automatic_sampling_rechecks_unsampled_times_and_preserves_errors():
+    state = [1., -0., 0., 0., 1., 0.]
+    times = np.linspace(-2., 2., 16385)
+    times[500] = 2*np.pi
+    y = bg.propagate_two_body(state, times, 1.)
+    np.testing.assert_allclose(y[:, 0], np.cos(times), rtol=0., atol=5e-14)
+    np.testing.assert_allclose(y[:, 1], np.sin(times), rtol=0., atol=5e-14)
+    np.testing.assert_array_equal(y[8192].view(np.uint64), np.asarray(state).view(np.uint64))
+    times[123] = np.nan
+    with pytest.raises(ValueError, match=f"flat index {123*8+6}$"):
+        bg.propagate_two_body(state, times, 1.)

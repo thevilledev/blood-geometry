@@ -22,12 +22,13 @@ def state_to_elements(state: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
 
 
 def propagate_two_body(
-    state: ArrayLike, elapsed: ArrayLike, mu: ArrayLike, *, dense: bool = False,
+    state: ArrayLike, elapsed: ArrayLike, mu: ArrayLike, *, dense: bool | None = None,
 ) -> NDArray[np.float64]:
     """Sample a nonradial orbit at signed times relative to the input state epoch.
 
-    Set dense=True to allow local Taylor approximations on short arcs
-    of mild ellipses. Results may differ slightly from independent solves.
+    By default, closely spaced times on mild ellipses may use local
+    Taylor expansions. Set dense=False for bitwise agreement with
+    independent solves, or dense=True to try local blocks on mixed grids.
     """
     state, elapsed, mu = np.asarray(state), np.asarray(elapsed), np.asarray(mu)
     # Older ABI 1 libraries selected with BLOOD_GEOMETRY_LIB only support
@@ -40,13 +41,16 @@ def propagate_two_body(
     ):
         out = np.empty(elapsed.shape + (6,), dtype=np.float64)
         symbol = "geo_propagate_two_body_series"
-        if dense and hasattr(_native.lib, "geo_propagate_two_body_dense_scratch"):
-            symbol = "geo_propagate_two_body_dense_scratch"
         args = (
             np.require(state, dtype=np.float64, requirements=["C", "A"]),
             np.require(elapsed, dtype=np.float64, requirements=["C", "A"]),
             float(mu),
         )
+        if dense is None and elapsed.size >= 32 and hasattr(_native.lib, "geo_orbit_dense_candidate"):
+            status, hint = _native.call("geo_orbit_dense_candidate", *args)
+            dense = status == _native.OK and bool(hint[0])
+        if dense and hasattr(_native.lib, "geo_propagate_two_body_dense_scratch"):
+            symbol = "geo_propagate_two_body_dense_scratch"
         grid = None
         if (not dense and hasattr(_native.lib, "geo_orbit_grid_scratch")
                 and hasattr(_native.lib, "geo_propagate_two_body_grid_scratch")):

@@ -1,61 +1,42 @@
-# Geometry benchmarks
+# Single-worker benchmarks
 
-**Geometry was 2.32–5.27× faster than NumPy across all 18 affine,
-ray–plane and visibility cases.**
-All [15 broadcast cases](../bench/README.md#geometry-revisions) ran over 10× faster
-than the original Geometry build with byte-identical results.
+On one million inputs, this library was **8.36× faster than SciPy** for
+fresh two-body propagation and **2.66× faster than NumPy** for orientation.
+It led NumPy in all 18 [shared](../bench/shared_numpy.json) and
+[broadcast](../bench/broadcast_numpy.json) spatial cases by **2.32–5.28×**.
 
-One worker, one million results unless noted, identical float64 inputs.
-Times are median milliseconds over nine calls on an Apple M1 Pro.
+Median milliseconds over nine calls on an Apple M1 Pro. Lower is faster.
+Inputs are identical float64 arrays. Each method allocates its output.
 
-## Orbits and frames
+| Workload | This library | Comparison | Time |
+|---|---:|---|---:|
+| Two-body, fresh grid | **5.27** | SciPy DOP853 | 44.02 |
+| Two-body, reused grid | **5.22** | SciPy interpolant | 93.50 |
+| Inertial to fixed, fresh angles | **3.39** | NumPy | 23.65 |
+| Inertial to fixed, reused angles | **1.76** | NumPy, factors ready | 19.47 |
+| Orientation | **2.97** | NumPy, approximate sign | 7.91 |
+| Delaunay, uniform points | **373.65** | Triangle | 528.41 |
+| Delaunay, square grid | **487.92** | Triangle | 544.62 |
+| Build index, 998k triangles | **404.09** | Embree via trimesh | 476.29 |
+| First hit, 100k rays on that mesh | 105.69 | Embree via trimesh | **49.74** |
+| Web Mercator | **44.43** | pyproj | 71.98 |
+| WGS84 to ECEF | **26.72** | pyproj | 63.61 |
+| 3D nearest, 100k queries | **109.39** | SciPy | 143.80 |
+| Natural cubic spline | **60.78** | SciPy | 134.15 |
+| 3D linear track | **67.35** | NumPy | 393.19 |
+| Indexed polygon join | **470.62** | Shapely, points ready | 838.84 |
 
-| Workload | Grid | Geometry | Reference | Fastest |
-|---|---|---:|---:|---|
-| Two-body, default | Fresh | 1,001.39 | SciPy **43.25** | SciPy 23.16× |
-| Two-body, default | Reused | **21.09** | SciPy solution 93.23 | Geometry 4.42× |
-| Inertial to fixed | Fresh | **3.380** | NumPy 23.663 | Geometry 7.00× |
-| Inertial to fixed | Reused | **1.756** | NumPy factors 19.371 | Geometry 11.03× |
+**Orbit accuracy and spacing.** The default uses [guarded Taylor sampling](orbits.md#dense-sampling)
+on this 5,400-second arc. Maximum differences from the previous release
+were 7.30e-11 km and 6.75e-14 km/s. For bitwise agreement use
+`dense=False` (1,000.66 ms fresh, 21.15 ms reused). With [10,000 times](../bench/orbit_sparse.json)
+over the same arc the independent solver runs instead. SciPy wins fresh
+(4.03 vs 10.07 ms), and this library wins on reuse (0.22 vs 1.44 ms).
 
-[Fresh calls](../bench/orbit_grid_frameworks.json) include setup. Reuse
-keeps Kepler terms or rotation factors, SciPy's interpolant or NumPy's
-sines and cosines. All calls produce new states. Repeated propagation
-also beats SciPy's faster fresh solve by **2.05×**. Including setup, that
-advantage starts around call 45 on this 5,400-second trajectory.
+**Ray queries.** First hits fell from 152.47 to 105.69 ms. Embree returns
+face IDs only. This library also returns distances, positions and barycentric
+weights. Hit masks agreed and six face IDs differed. The previous release
+matched every field bitwise. Both indexes were prebuilt.
 
-Default results [matched every bit of the previous release](../bench/orbit_grid_releases.json)
-with one and eight workers. Opt-in [dense sampling](orbits.md#dense-sampling)
-took 3.652 ms with up to 7.3e-11 km and 6.8e-14 km/s error on this input.
-
-## Per-row transforms and ray–plane intersections
-
-| Workload | Geometry | NumPy | vs NumPy | vs original | vs previous |
-|---|---:|---:|---:|---:|---:|
-| 2D points | **1.517** | 8.001 | 5.27× | 15.18× | 2.19× |
-| 2D vectors | **1.675** | 7.522 | 4.49× | 13.94× | 2.15× |
-| 3D points | **2.956** | 13.130 | 4.44× | 11.79× | 1.86× |
-| 3D vectors | **2.954** | 10.765 | 3.64× | 11.47× | 1.99× |
-| Ray–plane pairs | **3.499** | 12.776 | 3.65× | 11.38× | 1.47× |
-| Ray–plane grid | **3.407** | 14.191 | 4.16× | 11.34× | 1.45× |
-
-Each transform uses a different matrix per row. The grid crosses 1,000 rays
-with 1,000 planes. The last two columns come from separate runs against
-the [original packed build](https://github.com/thevilledev/blood-geometry/commit/2e1bc370e8a20e1945a2ee6b2d45ad48510a25ba)
-and [previous main](https://github.com/thevilledev/blood-geometry/commit/e7bb2a15cc465b911e7c1f42cae6e4b162fe6061).
-
-## Other one-worker comparisons
-
-| Workload | Geometry | Other library | Other time | Fastest |
-|---|---:|---|---:|---|
-| Web Mercator | 44.62 | pyproj | 72.04 | **Geometry** 1.61× |
-| WGS84 to ECEF | 26.67 | pyproj | 63.39 | **Geometry** 2.38× |
-| 3D nearest, 100k queries | 109.14 | SciPy | 143.96 | **Geometry** 1.32× |
-| Natural cubic spline | 60.48 | SciPy | 134.10 | **Geometry** 2.22× |
-| 3D linear track | 67.06 | NumPy | 393.05 | **Geometry** 5.86× |
-| Point-in-polygon join | 473.58 | Shapely, prebuilt points | 828.81 | **Geometry** 1.75× |
-
-Indexes are prebuilt.
-
-[Reproduce](../bench/README.md) · [Paired rows and grids](../bench/broadcast_numpy.json) ·
-[Shared inputs](../bench/shared_numpy.json) · [Other frameworks](../bench/frameworks.json) ·
-[Meshes](benchmarks.md)
+[Reproduce](../bench/README.md) · [Framework timings](../bench/frameworks.json) ·
+[Spatial sizes and previous build](../bench/kernels.json) · [Orbit checks](../bench/orbit_grid_releases.json)

@@ -6,6 +6,7 @@ Nothing here is public API. The C ABI rules are in `docs/c-abi.md`.
 from __future__ import annotations
 
 import ctypes
+from functools import lru_cache
 import os
 import sys
 from pathlib import Path
@@ -93,9 +94,27 @@ _F64 = np.dtype(np.float64)
 _U32 = np.dtype(np.uint32)
 
 
+def _address(array: np.ndarray) -> int:
+    # from_buffer borrows writable contiguous storage without constructing
+    # NumPy's ctypes proxy. The caller keeps each array alive through the call.
+    if array.flags.writeable and array.size and array.flags.c_contiguous:
+        return ctypes.addressof(ctypes.c_char.from_buffer(array))
+    return array.ctypes.data
+
+
+@lru_cache(maxsize=32)
+def _slices(library, name, count):
+    # Indexing obtains a separate ctypes function, so configuring this
+    # signature cannot race calls through the untyped attribute.
+    fn = library[name]
+    fn.argtypes = [ctypes.c_void_p, ctypes.c_size_t] * count
+    fn.restype = ctypes.c_int32
+    return fn
+
+
 def _slice_args(array: np.ndarray) -> tuple[ctypes.c_void_p, ctypes.c_size_t]:
     """A Blood slice argument is a pointer and an element count."""
-    return ctypes.c_void_p(array.ctypes.data), ctypes.c_size_t(array.size)
+    return ctypes.c_void_p(_address(array)), ctypes.c_size_t(array.size)
 
 
 def call(name: str, *args) -> tuple[int, np.ndarray]:
@@ -106,22 +125,52 @@ def call(name: str, *args) -> tuple[int, np.ndarray]:
     call trapped; other codes are the caller's to interpret.
     """
     info = np.zeros(INFO_LEN, dtype=np.uint64)
-    raw: list = []
-    for arg in (*args, info):
-        if isinstance(arg, np.ndarray):
-            raw.extend(_slice_args(arg))
-        elif isinstance(arg, float):
-            raw.append(ctypes.c_double(arg))
-        else:
-            raw.append(ctypes.c_uint64(arg) if isinstance(arg, np.uint64) else ctypes.c_uint32(arg))
-    fn = getattr(lib, name)
-    fn.restype = ctypes.c_int32
-    code = fn(*raw)
+    if (len(args) == 2 and isinstance(lib, ctypes.CDLL)
+            and isinstance(args[0], np.ndarray) and isinstance(args[1], np.ndarray)):
+        a, b = args
+        code = _slices(lib, name, 3)(_address(a), a.size, _address(b), b.size, _address(info), INFO_LEN)
+    else:
+        raw: list = []
+        for arg in (*args, info):
+            if isinstance(arg, np.ndarray):
+                raw.extend(_slice_args(arg))
+            elif isinstance(arg, float):
+                raw.append(ctypes.c_double(arg))
+            else:
+                raw.append(ctypes.c_uint64(arg) if isinstance(arg, np.uint64) else ctypes.c_uint32(arg))
+        fn = getattr(lib, name)
+        fn.restype = ctypes.c_int32
+        code = fn(*raw)
     if code == TRAPPED:
-        message = lib.geo_last_trap_msg()
-        text = message.decode("utf-8", "replace") if message else "no trap message"
-        raise BloodTrapError(f"{name} trapped: {text}")
+        _trap(name)
     return code, info
+
+
+def _trap(name):
+    message = lib.geo_last_trap_msg()
+    text = message.decode("utf-8", "replace") if message else "no trap message"
+    raise BloodTrapError(f"{name} trapped: {text}")
+
+
+_Info = ctypes.c_uint64 * INFO_LEN
+
+
+def orient_rows(a, b, c):
+    """Fast path for aligned, writable float64 (n, 2) arrays of equal size."""
+    n = a.size
+    out = np.empty(n // 2, dtype=np.int8)
+    info = _Info()
+    addr = ctypes.addressof
+    borrow = ctypes.c_char.from_buffer
+    fn = _slices(lib, "geo_orient2d", 5)
+    code = fn(addr(borrow(a)), n, addr(borrow(b)), n, addr(borrow(c)), n,
+              addr(borrow(out)), out.size, info, INFO_LEN)
+    if code == OK:
+        return out
+    if code == TRAPPED:
+        _trap("geo_orient2d")
+    raise_for_coords(code, np.ctypeslib.as_array(info), [("a", a), ("b", b), ("c", c)])
+    raise unexpected("geo_orient2d", code)
 
 
 def match_offsets(counts: np.ndarray) -> np.ndarray:

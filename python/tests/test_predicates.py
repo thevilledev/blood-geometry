@@ -157,3 +157,20 @@ def test_range_limits_are_inclusive():
     assert bg.orient2d([0, 0], [big, 0], [0, big]) == 1
     assert bg.orient2d([0, 0], [tiny, 0], [0, tiny]) == 1
     assert bg.orient2d([big, big], [-big, -big], [tiny, -tiny]) == exact_orient((big, big), (-big, -big), (tiny, -tiny))
+
+
+@pytest.mark.parametrize("n", [1, 15, 16, 17, 4095, 4096, 4097])
+def test_dense_pairs_keep_exact_signs_and_error_positions(n):
+    a, b, c = np.random.default_rng(42).standard_normal((3, n, 2))
+    a[::3] = 0.5 * (b[::3] + c[::3])
+    a[1::5] = c[1::5]
+    expected = [exact_orient(*points) for points in zip(a, b, c)]
+    np.testing.assert_array_equal(bg.orient2d(a, b, c), expected)
+    a.setflags(write=False)
+    np.testing.assert_array_equal(bg.orient2d(a, b, c), expected)
+    a.setflags(write=True)
+    for name, array in zip("abc", (a, b, c)):
+        array[-1, 1] = np.nan
+        with pytest.raises(ValueError, match=rf"{name}\[{n-1}, 1\]"):
+            bg.orient2d(a, b, c)
+        array[-1, 1] = -0.0

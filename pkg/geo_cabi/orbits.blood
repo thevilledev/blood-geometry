@@ -35,6 +35,18 @@ pub fn c_propagate_two_body_series(state: [f64], times: [f64], mu: f64,
     }
 }
 
+/// Report whether a shared time grid is a candidate for local
+/// sampling. The selected solver must still validate every row.
+@export("geo_orbit_dense_candidate")
+pub fn c_orbit_dense_candidate(state: [f64], times: [f64], mu: f64, mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || state.len() != 6 { return ERR_SHAPE }
+    info[0] = 0
+    if incantation.orbit.prepare(state,mu) is .Some(plan) && plan.dense_candidate(times) {
+        info[0] = 1
+    }
+    OK
+}
+
 /// Opt into local Taylor expansions for closely spaced elapsed times.
 /// Discard the destination after any error.
 @export("geo_propagate_two_body_dense_scratch")

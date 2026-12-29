@@ -100,3 +100,18 @@ def test_wrong_shapes_and_incomplete_pairs():
         bg.locate_polygon(SHELL, EMPTY, [np.ones(3)])
     with pytest.raises(ValueError, match="pair"):
         bg.spatial_join(EMPTY, [SHELL])
+
+
+def test_stacked_exteriors_keep_an_independent_index_snapshot():
+    stack = np.stack((SHELL, OVERLAP)).astype(">f8")[:, ::-1]
+    queries = [[0., 0.], [3., 3.], [6., 3.], [10., 10.]]
+    expected = bg.spatial_join(queries, [(ring, ()) for ring in stack])
+    index = bg.PolygonIndex(stack)
+    actual = bg.spatial_join(queries, stack)
+    stack.fill(0.)
+    for result in (index.query(queries), actual):
+        for a, b in zip(result, expected):
+            np.testing.assert_array_equal(a, b)
+    with pytest.raises(ValueError, match="polygon"):
+        bg.spatial_join(queries, stack[:, :2])
+    assert not bg.spatial_join(queries, stack[:0])[1].size

@@ -28,10 +28,10 @@ including the angular-rate term. No Earth-orientation data are inferred.
 
 Pass one six-component state, an array of elapsed times and a scalar
 `mu` to `propagate_two_body`. The output shape is `elapsed.shape + (6,)`.
-The binding prepares the orbit once and splits independent samples across
+The binding prepares the orbit once and splits samples across
 the [native worker pool](c-abi.md#threads). Times can repeat or arrive
-out of order. By default each answer starts from the epoch, so no error
-accumulates from earlier samples. Batched states and gravitational
+out of order. Each block starts from an independent solve, so errors
+do not accumulate from one block to the next. Batched states and gravitational
 parameters still follow the broadcasting rules below.
 
 The C export `geo_propagate_two_body_series(state, times, mu, out, info)`
@@ -45,8 +45,9 @@ failing row in input order.
 
 ### Repeated times
 
-For a single state and scalar `mu`, the default binding can reuse the
-last NumPy time array's Kepler terms. A grid uses four doubles per time
+For a single state and scalar `mu`, the independent solver can reuse the
+last NumPy time array's Kepler terms. This applies to `dense=False` and
+to automatic calls routed to that solver. A grid uses four doubles per time
 plus two for the orbit. Python retains at most 32 MiB for this operation,
 starting at 256 samples. It releases the grid when the array dies or
 another grid replaces it. Every call checks the normalized time and
@@ -64,22 +65,35 @@ solves succeeded. Individual states can still be out of range.
 
 ### Dense sampling
 
-For closely spaced times on a mildly eccentric ellipse, use
-`propagate_two_body(state, elapsed, mu, dense=True)` to allow small
-floating-point differences. The default still solves each time separately.
-Dense sampling preserves the output layout and returns the original state
-at zero. Results can vary slightly with the grouping of times.
+The Python default (`dense=None`) checks three windows of 32 times at the
+start, middle and end. On a mild ellipse with closely spaced samples it
+tries local Taylor expansions. Otherwise it uses the independent solver.
 
-Each block starts with an independent solve near its middle. A seventh-degree
+- Pass `dense=False` for the previous default's bitwise results. Use it
+  when changing the order or grouping of times must preserve every bit.
+- Pass `dense=True` to try dense blocks even on a mixed grid. Each block
+  still has to pass the same checks.
+
+Each block solves its middle sample independently. A seventh-degree
 Taylor expansion of position and velocity covers offsets up to 1/128 of
-the initial dynamical time, `sqrt(norm(r)**3 / mu)`. Blocks shrink to fit
-the time range. Short or unsuitable blocks, open orbits, long time spans,
-batched states and older libraries fall back to independent solves.
-Use the default when you need bitwise agreement with those solves.
+the initial dynamical time, `sqrt(norm(r)**3 / mu)`. Every offset is
+checked. At the farthest offset another independent solve checks each
+component within 5 × 10⁻¹⁴ times the initial radius or characteristic
+speed, `sqrt(mu / norm(r))`. This is a local check at one sample.
+The [release test](../bench/orbit_grid_releases.json) checks all samples.
 
-The optional C export `geo_propagate_two_body_dense_scratch` takes the
+Rejected blocks shrink or fall back to independent solves. Fewer than 32
+times, batched states, open orbits and unsupported grids use independent
+solves. Both modes return the input state at zero. Arrays keep their
+shape, order and float64 dtype. Taylor results can vary slightly with
+the grouping of samples.
+
+The optional C export `geo_orbit_dense_candidate(state, times, mu, info)`
+writes the dispatch hint (0 or 1) to `info[0]`. Always check the selected
+solver's return code. `geo_propagate_two_body_dense_scratch` takes the
 same arguments as `geo_propagate_two_body_series`. Discard its output
-on any failure. The original C exports retain their error behavior.
+on any failure. The original C exports retain independent solves.
+Older libraries without the hint use independent solves by default.
 
 ## Array interface
 
