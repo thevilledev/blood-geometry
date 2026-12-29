@@ -66,3 +66,10 @@ C callers can use `geo_transform_points_broadcast` and
 then the matrix, coordinate, shape, output and info slices. Matrix and
 coordinate widths are unchanged. Output holds one pair or triple per
 result. The [broadcast conventions](c-abi.md#broadcast-batches) apply.
+
+When the destination is disposable, `geo_transform_points_scratch` and
+`geo_transform_vectors_scratch` take the same arguments and write directly
+to that buffer. **Discard the entire buffer on any error.** Use the
+`_broadcast` exports if you need to preserve its contents on failure.
+NumPy uses a fresh array and returns it only on success. Older libraries
+fall back to the broadcast or packed exports.

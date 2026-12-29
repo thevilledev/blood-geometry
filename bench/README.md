@@ -1,22 +1,60 @@
 # Benchmarks
 
-For the [million-row comparison](../docs/bench.md), run `bench/compare.py`.
-It checks complete results against NumPy, SciPy, pyproj and Shapely, then
-times the same inputs. An optional PyO3 adapter calls the same C export
-as ctypes. The report includes [reproduction steps](../docs/bench.md#reproduce)
-and [raw samples](compare.json).
+See the [single-worker results](../docs/bench.md) for the comparison tables.
+The [measured revision](https://github.com/thevilledev/blood-geometry/commit/8c2148de5a825772cfbf1514e9281d9cd9f955c5)
+used Blood 0.0.25 and the default release target on macOS 27.3.1 arm64. From
+the root of the current checkout with the [development environment](../docs/development.md#set-up) active, run
 
-Use [spatial_batches.py](spatial_batches.py) for the [paired release
-measurements](../docs/bench.md#shared-spatial-inputs). It compares every
-output byte with a separate baseline build after each timed call.
-Run `bench/compare.py --shared-only` for the [NumPy comparison](../docs/bench.md#shared-inputs-compared-with-numpy)
-on the same affine, ray-plane and visibility inputs.
+```sh
+make deps
+make lib
+uv pip install numpy scipy shapely pyproj
+export PYTHONPATH=python/src
+python bench/compare.py --repeat 9 --broadcast-only --json build/broadcast_numpy.json
+python bench/compare.py --repeat 9 --shared-only --json build/shared_numpy.json
+python bench/compare.py --repeat 9 --json build/frameworks.json
+```
 
-For [broadcast batches](../docs/bench.md#broadcasting-and-per-row-inputs)
-use the cases `broadcast`, `row-affine`, `row-plane` and `row-visibility`
-in `spatial_batches.py`. Use `compare.py --broadcast-only` for the
-corresponding NumPy rows and grids. Choose a square total row count so
-the grid and paired batches contain the same number of results.
+[compare.py](compare.py) sets Blood and BLAS worker limits before imports.
+It warms each method, compares full outputs, then rotates call order. The reported
+framework comparisons include output allocation. Each JSON records samples, versions, tolerances
+and maximum absolute errors. IDs, masks and NaN positions must match.
+The [optional PyO3 comparison](compare.json) uses the same native export as
+ctypes. Build it with `sh bench/pyo3/build.sh`, add `build` to `PYTHONPATH`
+and pass `--pyo3` to the full run.
+
+## Geometry revisions
+
+Build the original and preceding releases in separate checkouts. The
+[runner](spatial_batches.py) uses a fresh process per build and worker
+count. Every timed call is checked against the original output byte for
+byte outside the timed interval. All runs use float64 inputs and seed 42.
+
+```sh
+git worktree add --detach ../geo-original 2e1bc37
+git worktree add --detach ../geo-previous e7bb2a1
+for root in ../geo-original ../geo-previous; do
+    make -C "$root" deps lib
+done
+for group in broadcast row-affine row-plane row-visibility; do
+    python bench/spatial_batches.py "$group" --repeat 9 --threads 1 8 \
+        --baseline ../geo-original --previous ../geo-previous --json "build/$group.json"
+done
+```
+
+See the samples for [singleton broadcasts](broadcast.json), [matrices](row_affine.json),
+[planes](row_plane.json) and [observers](row_visibility.json). Grids need a
+square number of results. For quick checks use `--size 10000 --repeat 3`.
+
+The framework runs reuse built indexes and compare the returned IDs.
+Nearest queries search one million points. The coverage test queries
+100,000 disjoint squares and times Shapely with and without prebuilt
+points. Spline construction is timed. The orbit test samples one initial
+state over 5,400 seconds. Floating tolerances are specific to each case.
+
+Earlier release comparisons are available for [shared transforms](affine.json),
+[shared planes](ray_plane.json), [shared observers](visibility.json)
+and [two-body propagation](propagation.json).
 
 ## Triangulation and meshes
 

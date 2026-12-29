@@ -7,7 +7,7 @@ from . import _native
 
 
 def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64,
-             broadcast=None, prefix=()):
+             broadcast=None, prefix=(), scratch=None):
     shapes, arrays = [], []
     for value, tail in fields:
         a = np.asarray(value)
@@ -28,6 +28,9 @@ def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64,
                 and arrays[1].size // arrays[1].shape[-1] == np.prod(batch)):
             compact[1] = arrays[1]
             return _run(symbol, shared, compact, batch + result, shared_dtype)
+        # _run allocates a fresh result and only exposes it on success.
+        if scratch and hasattr(_native.lib, scratch):
+            broadcast = scratch
         if broadcast and hasattr(_native.lib, broadcast):
             # Keep the logical extent if every input repeats on the same axis.
             if np.broadcast_shapes(*(a.shape[:-1] for a in compact)) != batch:

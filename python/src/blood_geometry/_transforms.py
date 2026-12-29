@@ -10,14 +10,16 @@ def transform_points2d(matrix: ArrayLike, points: ArrayLike) -> NDArray[np.float
     """Apply affine matrices to 2D points."""
     return evaluate("geo_transform_points2d", (2,), (matrix, (2, 3)), (points, (2,)),
                     shared="geo_transform_points_shared",
-                    broadcast="geo_transform_points_broadcast", prefix=(2,))
+                    broadcast="geo_transform_points_broadcast",
+                    scratch="geo_transform_points_scratch", prefix=(2,))
 
 
 def transform_vectors2d(matrix: ArrayLike, vectors: ArrayLike) -> NDArray[np.float64]:
     """Apply affine matrices to 2D vectors."""
     return evaluate("geo_transform_vectors2d", (2,), (matrix, (2, 3)), (vectors, (2,)),
                     shared="geo_transform_vectors_shared",
-                    broadcast="geo_transform_vectors_broadcast", prefix=(2,))
+                    broadcast="geo_transform_vectors_broadcast",
+                    scratch="geo_transform_vectors_scratch", prefix=(2,))
 
 
 def compose2d(left: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
@@ -34,14 +36,16 @@ def transform_points3d(matrix: ArrayLike, points: ArrayLike) -> NDArray[np.float
     """Apply affine matrices to 3D points."""
     return evaluate("geo_transform_points3d", (3,), (matrix, (3, 4)), (points, (3,)),
                     shared="geo_transform_points_shared",
-                    broadcast="geo_transform_points_broadcast", prefix=(3,))
+                    broadcast="geo_transform_points_broadcast",
+                    scratch="geo_transform_points_scratch", prefix=(3,))
 
 
 def transform_vectors3d(matrix: ArrayLike, vectors: ArrayLike) -> NDArray[np.float64]:
     """Apply affine matrices to 3D vectors."""
     return evaluate("geo_transform_vectors3d", (3,), (matrix, (3, 4)), (vectors, (3,)),
                     shared="geo_transform_vectors_shared",
-                    broadcast="geo_transform_vectors_broadcast", prefix=(3,))
+                    broadcast="geo_transform_vectors_broadcast",
+                    scratch="geo_transform_vectors_scratch", prefix=(3,))
 
 
 def compose3d(left: ArrayLike, right: ArrayLike) -> NDArray[np.float64]:
