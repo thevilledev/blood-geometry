@@ -1,0 +1,59 @@
+namespace geo_cabi
+
+/// Negative or nonfinite lower bound, NaN upper bound or reversed interval.
+/// info[0] identifies the offending ray.
+pub const ERR_BAD_INTERVAL: i32 = -15
+
+/// Recompute six bounds per node for updated vertex coordinates. The faces,
+/// links and order remain unchanged. The output may reuse the old box buffer.
+@export("geo_bvh_refit")
+pub fn c_bvh_refit(verts: [f64], faces: [u32], links: [u32], order: [u32],
+    mut boxes: [f64], mut info: [u64]) -> i32 {
+    let code = check_mesh(verts, faces, mut info)
+    if code != OK { return code }
+    let nodes = links.len() / 2
+    if links.len() % 2 != 0 || nodes > incantation.bvh.bvh_max_nodes(faces.len() / 3) { return ERR_BAD_BVH }
+    info[0] = nodes
+    if boxes.len() < 6 * nodes { return ERR_OUTPUT }
+    if !incantation.bvh.bvh_refit(verts, faces, links, order, mut boxes[0..6 * nodes]) { return ERR_BAD_BVH }
+    OK
+}
+
+/// One byte per ray, set on any two-sided triangle hit in [t_min, t_max].
+/// As with ray casts, only query a hierarchy previously built or checked.
+@export("geo_bvh_occluded")
+pub fn c_bvh_occluded(
+    verts: [f64], faces: [u32], boxes: [f64], links: [u32], order: [u32],
+    origins: [f64], dirs: [f64], t_min: [f64], t_max: [f64], mut out: [u8], mut info: [u64],
+) -> i32 {
+    let count = origins.len() / 3
+    if info.len() < INFO_LEN || origins.len() % 3 != 0 || dirs.len() != origins.len() { return ERR_SHAPE }
+    if t_min.len() != count || t_max.len() != count || verts.len() % 3 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
+    if !bvh_shape_ok(faces, boxes, links, order) { return ERR_BAD_BVH }
+    info[1] = 0
+    let ro = check_reach(origins, mut info)
+    if ro != OK { return ro }
+    let rd = check_dirs(dirs, mut info)
+    if rd != OK {
+        info[1] = 1
+        return rd
+    }
+    for i: u64 in 0..count {
+        if !(t_min[i].is_finite() && t_min[i] >= 0.0 && t_max[i] >= t_min[i]) {
+            info[0] = i
+            return ERR_BAD_INTERVAL
+        }
+    }
+    info[0] = count
+    if out.len() < count { return ERR_OUTPUT }
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut out[0..count], QUERY_CHUNK) { index, mut chunk =>
+            let start = index * QUERY_CHUNK
+            let end = start + chunk.len()
+            incantation.bvh.bvh_occluded_batch(verts, faces, boxes, links, order,
+                origins[3 * start..3 * end], dirs[3 * start..3 * end],
+                t_min[start..end], t_max[start..end], mut chunk)
+        }
+    }
+    OK
+}

@@ -1,0 +1,46 @@
+namespace geo_cabi
+
+test "occlusion checks a batch before writing any flags" {
+    let verts = tetra_verts()
+    let faces = tetra_faces()
+    let b = build(verts, faces)
+    let o: Vec<f64> = [0.25, 0.25, 1.5, 0.25, 0.25, 1.5]
+    let d: Vec<f64> = [0.0, 0.0, -1.0, 0.0, 0.0, -1.0]
+    let lo: Vec<f64> = [0.0, 0.0]
+    let hi: Vec<f64> = [1.0, 0.99]
+    let flags: Vec<u8> = Vec.filled(3, 99)
+    let i = info()
+    assert c_bvh_occluded(verts, faces, b.boxes, b.links, b.order, o, d, lo, hi, mut flags[0..1], mut i) == ERR_OUTPUT
+    assert i[0] == 2
+    assert c_bvh_occluded(verts, faces, b.boxes, b.links, b.order, o, d, lo, hi[0..1], mut flags, mut i) == ERR_SHAPE
+    lo[1] = 1.0
+    assert c_bvh_occluded(verts, faces, b.boxes, b.links, b.order, o, d, lo, hi, mut flags, mut i) == ERR_BAD_INTERVAL
+    assert i[0] == 1
+    lo[1] = 0.0
+    hi[1] = std.f64.NAN
+    assert c_bvh_occluded(verts, faces, b.boxes, b.links, b.order, o, d, lo, hi, mut flags, mut i) == ERR_BAD_INTERVAL
+    assert i[0] == 1 && flags == [99u8, 99u8, 99u8]
+    hi[1] = 0.99
+    assert c_bvh_occluded(verts, faces, b.boxes, b.links, b.order, o, d, lo, hi, mut flags, mut i) == OK
+    assert i[0] == 2 && flags == [1u8, 0u8, 99u8]
+}
+
+test "refit rejects damaged links, bad indices and short output before writing" {
+    let verts = tetra_verts()
+    let faces = tetra_faces()
+    let b = build(verts, faces)
+    let boxes: Vec<f64> = Vec.filled(7, 99.0)
+    let i = info()
+    assert c_bvh_refit(verts, faces, b.links, b.order, mut boxes[0..5], mut i) == ERR_OUTPUT
+    assert i[0] == 1
+    assert c_bvh_refit(verts, faces, [0, 0], b.order, mut boxes, mut i) == ERR_BAD_BVH
+    assert c_bvh_refit(verts, faces, b.links, [0, 1, 2, 1], mut boxes, mut i) == ERR_BAD_BVH
+    assert c_bvh_refit(verts[0..9], faces, b.links, b.order, mut boxes, mut i) == ERR_INDEX
+    verts[0] = std.f64.NAN
+    assert c_bvh_refit(verts, faces, b.links, b.order, mut boxes, mut i) == ERR_NOT_FINITE
+    for x in boxes { assert x == 99.0 }
+    verts[0] = -5.0
+    assert c_bvh_refit(verts, faces, b.links, b.order, mut boxes, mut i) == OK
+    assert i[0] == 1 && boxes[0] == -5.0 && boxes[6] == 99.0
+    assert c_bvh_check(verts, faces, boxes[0..6], b.links, b.order, mut i) == OK
+}
