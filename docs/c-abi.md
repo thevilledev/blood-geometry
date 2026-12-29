@@ -120,6 +120,8 @@ Each input or query rectangle is four doubles in `xmin, ymin, xmax, ymax`
 order. Use projected coordinates within the planar limits. Zero width and
 height are valid. Edges and corners are inclusive. Counts, offsets, links
 and row IDs are `uint64_t`. The library uses a fanout of 16.
+For nearest neighbors, [`geo_box_nearest`](box-nearest.md#c-interface)
+reuses the same arrays and returns squared point-to-box distances.
 
 1. Call `geo_box_size(count, info)` with the number of input rows. Allocate
    `info[0]` doubles for `boxes` and `info[1]` integers for `links`.

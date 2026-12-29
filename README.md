@@ -112,6 +112,10 @@ Each group contains original row IDs in ascending order. Save the packed
 index with `np.savez("parcels.npz", **index.to_arrays())` and reload it
 with `bg.BoxIndex.from_arrays(**arrays)` inside a `with np.load("parcels.npz") as arrays` block.
 
+To find [the nearest rectangles](docs/box-nearest.md), call
+`ids, distances = index.nearest([[1, 0]], k=2)`. Distances measure the
+gap to each rectangle and are zero inside it.
+
 For polygon searches, use bounding boxes to narrow the candidates and
 check each ring to decide containment. The [parcel example](examples/box_candidates.py)
 shows overlaps, a shared edge and a point inside a triangle's box but
