@@ -23,12 +23,18 @@ Run `blood pkg lock` and commit the updated manifests and lockfile together.
 
 ## Set up
 
+From the repository root, use [uv](https://docs.astral.sh/uv/getting-started/installation/)
+to create the environment. If you followed the [quickstart](../README.md), reuse its
+active environment and skip to the dependency installs.
+
 ```sh
 tools/install-blood.sh                     # the Blood version in workspace.blood, into ~/.blood
 export PATH="$HOME/.blood/bin:$PATH"
 make deps                                  # downloads the packages in package.lock, once
-python -m pip install numpy pytest hypothesis          # required for the Python tests
-python -m pip install scipy shapely trimesh rtree      # optional: cross-checks, skipped if absent
+uv venv --python 3.12
+source .venv/bin/activate
+uv pip install build numpy pytest hypothesis    # wheel builds and Python tests
+uv pip install scipy shapely trimesh rtree      # optional cross-checks
 ```
 
 Blood needs Clang 16 or newer, and runs on Linux (x86-64 with AVX2, or arm64) and macOS 15+

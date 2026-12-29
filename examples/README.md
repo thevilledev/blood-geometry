@@ -10,10 +10,11 @@ Three Jupyter notebooks, stored with their output so they can be read on GitHub:
 | [02_triangulation](notebooks/02_triangulation.ipynb) | Hulls, Delaunay on degenerate input, constrained Delaunay, polygons with holes |
 | [03_mesh_queries](notebooks/03_mesh_queries.ipynb) | Ray casting an image, signed distance fields, saving a BVH |
 
-To run them yourself you need `blood-geometry`, `matplotlib` and Jupyter:
+In the active environment from the [quickstart](../README.md), run these commands
+from the repository root.
 
 ```sh
-python -m pip install matplotlib jupyterlab
+uv pip install matplotlib jupyterlab
 jupyter lab examples/notebooks
 ```
 
