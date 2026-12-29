@@ -91,6 +91,13 @@ Use `mesh.closest_point(origins)` to find the nearest surface points.
 For a closed mesh with consistent winding, `mesh.signed_distance(origins)`
 returns negative distances inside. [Explore mesh queries](examples/notebooks/03_mesh_queries.ipynb).
 
+## Fit a surface to XYZ samples
+
+For an unconnected point cloud, call `bg.fit_plane(points)` to recover a
+centroid, unit normal and RMS error. Use `bg.point_normals(points, k=12)`
+for local estimates. The [plane fitting guide](docs/planes.md) explains
+how to identify neighborhoods without a unique normal.
+
 ## Find intersecting rectangles
 
 Build a `BoxIndex` once for a set of projected rectangles. Each row is
