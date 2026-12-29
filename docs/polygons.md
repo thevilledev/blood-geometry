@@ -61,3 +61,24 @@ bounds, then checks each candidate against the actual polygon. The final
 sample above falls inside the triangular parcel's box but outside its
 shell. Its result slice is empty. For repeated searches over rectangles
 alone, build a `BoxIndex` once and reuse it.
+
+## C interface
+
+All arguments use the [standard slice ABI](c-abi.md). Coordinates are flat
+double x, y pairs. Both offset arrays start at zero. `rings` counts vertices
+and ends at the total vertex count. `polygons` counts rings and ends at the
+total ring count. The first ring of each polygon is its shell. All counts,
+offsets and IDs use `uint64_t`. Locations are `int8_t`.
+
+- `geo_locate_polygon(vertices, rings, queries, out, info)` writes one
+  location per point for a single shell and its holes.
+- `geo_spatial_join_count(vertices, rings, polygons, queries, counts, info)`
+  writes one count per point. Form offsets with a checked prefix sum.
+- `geo_spatial_join_fill(vertices, rings, polygons, queries, offsets, ids, labels, info)`
+  verifies every span against the same queries and writes sorted IDs
+  and locations. Use equal capacities for the two output arrays.
+
+On success or `ERR_OUTPUT`, `info[0]` reports the number of points for
+location and count, or matches for fill. Invalid partitions and degenerate
+rings give `ERR_BAD_POLYGON` (−11). A mismatched offset returns `ERR_SHAPE`.
+On coordinate errors `info[1]` distinguishes vertices (0) and queries (1).

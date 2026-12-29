@@ -47,8 +47,8 @@ __all__ = [
     "merge_vertices",
     "orient2d",
     "signed_area",
-    "spatial_join",
     "triangulate_polygon",
+    "spatial_join",
 ]
 
 Duplicates = Literal["merge", "raise"]

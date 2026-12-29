@@ -99,6 +99,8 @@ Both ring operations accept open or explicitly closed rings of projected x, y pa
 Coordinates must be zero or have magnitude in `[1e-60, 1e60]`.
 Area is in squared coordinate units. Location uses the even-odd rule.
 
+See [polygon location and joins](polygons.md#c-interface) for ring and polygon offsets.
+
 ### The hierarchy layout
 
 A hierarchy is three flat arrays that the caller owns, so it can be saved, memory-mapped or
