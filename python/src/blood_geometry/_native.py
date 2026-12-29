@@ -98,7 +98,7 @@ def _slice_args(array: np.ndarray) -> tuple[ctypes.c_void_p, ctypes.c_size_t]:
 
 
 def call(name: str, *args) -> tuple[int, np.ndarray]:
-    """Calls export `name`, passing NumPy arrays as slices and ints as `uint32`.
+    """Calls export `name` with NumPy arrays as slices, ints as `uint32` and floats as `double`.
 
     Pass an explicit `np.uint64` for a 64-bit unsigned scalar.
     Appends the `info` array. Returns the return code and `info`. Raises `BloodTrapError` if the
@@ -109,6 +109,8 @@ def call(name: str, *args) -> tuple[int, np.ndarray]:
     for arg in (*args, info):
         if isinstance(arg, np.ndarray):
             raw.extend(_slice_args(arg))
+        elif isinstance(arg, float):
+            raw.append(ctypes.c_double(arg))
         else:
             raw.append(ctypes.c_uint64(arg) if isinstance(arg, np.uint64) else ctypes.c_uint32(arg))
     fn = getattr(lib, name)
@@ -119,6 +121,16 @@ def call(name: str, *args) -> tuple[int, np.ndarray]:
         text = message.decode("utf-8", "replace") if message else "no trap message"
         raise BloodTrapError(f"{name} trapped: {text}")
     return code, info
+
+
+def match_offsets(counts: np.ndarray) -> np.ndarray:
+    offsets = np.empty(len(counts) + 1, dtype=np.uint64)
+    offsets[0] = 0
+    np.cumsum(counts, out=offsets[1:])
+    # NumPy's unsigned cumsum wraps silently. The byte size must also fit in np.intp.
+    if np.any(offsets[1:] < offsets[:-1]) or int(offsets[-1]) > np.iinfo(np.intp).max // offsets.itemsize:
+        raise OverflowError("too many matches for one array")
+    return offsets
 
 
 def as_f64(value, name: str) -> np.ndarray:
