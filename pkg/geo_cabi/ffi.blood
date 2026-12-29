@@ -75,6 +75,10 @@ pub fn c_orient2d(a: [f64], b: [f64], c: [f64], mut out: [i8], mut info: [u64]) 
     if rb != OK { return rb }
     let rc: i32 = check_coords(c, mut info)
     if rc != OK { return rc }
+    if out.len() <= PREDICATE_CHUNK {
+        incantation.triangulation.orient2d_batch(a,b,c,mut out)
+        return OK
+    }
     provide { std.tasks.PoolTasks } {
         std.tasks.par_for_chunks_mut(mut out, PREDICATE_CHUNK) { index, mut chunk =>
             let start = 2 * index * PREDICATE_CHUNK

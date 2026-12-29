@@ -118,3 +118,18 @@ test "phase grids handle empty series and failed solves" {
     assert c_orbit_grid_scratch(rv,t,4.0,mut grid,mut info) == ERR_RANGE
     assert info[0] == 1
 }
+
+test "the dense dispatch hint is optional and never replaces row validation" {
+    let rv: Vec<f64> = [1.0,0.0,0.0,0.0,1.0,0.0]
+    let times: Vec<f64> = Vec.filled(256,0.01)
+    let out: Vec<f64> = Vec.filled(1536,0.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_orbit_dense_candidate(rv,times,1.0,mut info) == OK && info[0] == 1
+    assert c_orbit_dense_candidate(rv,times,1.0,mut info[0..7]) == ERR_SHAPE
+    assert c_orbit_dense_candidate(rv[0..5],times,1.0,mut info) == ERR_SHAPE
+    assert c_orbit_dense_candidate(rv,times,-1.0,mut info) == OK && info[0] == 0
+    times[70] = std.f64.NAN
+    assert c_orbit_dense_candidate(rv,times,1.0,mut info) == OK && info[0] == 1
+    assert c_propagate_two_body_dense_scratch(rv,times,1.0,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 70*8+6
+}

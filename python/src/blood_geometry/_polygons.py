@@ -11,12 +11,25 @@ from . import _native
 
 
 def _pack(polygons):
+    if isinstance(polygons, np.ndarray) and polygons.ndim == 3 and polygons.shape[2] == 2:
+        # A regular stack of exteriors has one ring per polygon. Keep
+        # the same private snapshot across the count and fill calls.
+        count, width, _ = polygons.shape
+        data = _native.as_f64(polygons, "polygons").reshape(-1, 2).copy()
+        ids = np.arange(count + 1, dtype=np.uint64)
+        return data, ids * width, ids
+
     rings = []
     vertex_offsets = [0]
     ring_offsets = [0]
 
-    def append(ring, name):
-        vertices = _native.as_points(ring, name, 2)
+    def append(ring, i, j=None):
+        if (type(ring) is np.ndarray and ring.ndim == 2 and ring.shape[1] == 2
+                and ring.dtype is _native._F64):
+            vertices = ring
+        else:
+            name = f"polygons[{i}].exterior" if j is None else f"polygons[{i}].holes[{j}]"
+            vertices = _native.as_points(ring, name, 2)
         rings.append(vertices)
         vertex_offsets.append(vertex_offsets[-1] + len(vertices))
 
@@ -26,9 +39,9 @@ def _pack(polygons):
             holes = iter(holes)
         except (TypeError, ValueError):
             raise ValueError(f"polygons[{i}] must be an (exterior, holes) pair") from None
-        append(exterior, f"polygons[{i}].exterior")
+        append(exterior, i)
         for j, hole in enumerate(holes):
-            append(hole, f"polygons[{i}].holes[{j}]")
+            append(hole, i, j)
         ring_offsets.append(len(rings))
     vertices = np.concatenate(rings) if rings else np.empty((0, 2))
     return vertices, np.array(vertex_offsets, dtype=np.uint64), np.array(ring_offsets, dtype=np.uint64)
@@ -68,12 +81,13 @@ def locate_polygon(
 
 
 def spatial_join(
-    queries: ArrayLike, polygons: Sequence[tuple[ArrayLike, Sequence[ArrayLike]]]
+    queries: ArrayLike, polygons: Sequence[tuple[ArrayLike, Sequence[ArrayLike]]] | np.ndarray
 ) -> tuple[NDArray[np.uint64], NDArray[np.uint64], NDArray[np.int8]]:
     """Find every polygon covering each projected point, including boundaries.
 
     Pass queries of shape (m, 2) and a sequence of (exterior, holes) pairs.
-    Use an empty sequence of holes for a simple polygon. The requirements
+    For equal-size simple polygons, a NumPy array of shape (p, n, 2)
+    can supply all exteriors directly. The requirements
     for each polygon are the same as for locate_polygon. Separate polygons
     can overlap, share edges or be identical.
 

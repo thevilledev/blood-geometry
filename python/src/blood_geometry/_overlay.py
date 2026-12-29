@@ -1,7 +1,7 @@
 """Planar area operations and reusable polygon joins."""
 from __future__ import annotations
 
-from typing import Sequence, Tuple
+from typing import Sequence, Tuple, Union
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -9,7 +9,7 @@ from numpy.typing import ArrayLike, NDArray
 from . import _native
 from ._polygons import _pack
 
-_Polygons = Sequence[Tuple[ArrayLike, Sequence[ArrayLike]]]
+_Polygons = Union[Sequence[Tuple[ArrayLike, Sequence[ArrayLike]]], np.ndarray]
 
 
 def _check(name, code, info):
@@ -54,7 +54,11 @@ def polygon_difference(first: _Polygons, second: _Polygons) -> list:
 
 
 class PolygonIndex:
-    """Build once for repeated spatial_join queries against fixed projected polygons."""
+    """Build a snapshot for repeated spatial_join queries.
+
+    Supply (exterior, holes) pairs or a NumPy stack of equal-length
+    exteriors with shape (polygon_count, vertex_count, 2).
+    """
 
     def __init__(self, polygons: _Polygons):
         xy, rings, parts = _pack(polygons)

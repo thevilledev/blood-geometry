@@ -267,6 +267,13 @@ def orient2d(a: ArrayLike, b: ArrayLike, c: ArrayLike) -> NDArray[np.int8] | int
     Raises:
         ValueError: if a shape is wrong or a coordinate is not finite or out of range.
     """
+    # Dense arrays need neither broadcasting nor a packing pass.
+    if (type(a) is np.ndarray and type(b) is np.ndarray and type(c) is np.ndarray
+            and a.ndim == 2 and a.shape[1] == 2 and a.shape == b.shape == c.shape and a.size
+            and a.dtype is _native._F64 and b.dtype is _native._F64 and c.dtype is _native._F64
+            and a.flags.carray and b.flags.carray and c.flags.carray
+            and isinstance(_native.lib, _native.ctypes.CDLL)):
+        return _native.orient_rows(a, b, c)
     return _predicate("geo_orient2d", (a, b, c), ("a", "b", "c"))
 
 

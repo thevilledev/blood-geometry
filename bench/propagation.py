@@ -24,7 +24,7 @@ def worker(size, repeat, reference, optimized):
     result = {"ms": {}}
 
     def measure(name, fn, *, approximate=False):
-        key = "propagate" if approximate else name.removesuffix("_fresh")
+        key = "propagate" if name.startswith("propagate") else "inertial_to_fixed"
         path = reference / (key + ".npy")
         warm = fn()
         if warm.shape != (size, 6) or warm.dtype != np.float64 or not np.isfinite(warm).all():
@@ -38,7 +38,7 @@ def worker(size, repeat, reference, optimized):
                 raise ValueError(f"{name} changed the shape or dtype")
             if approximate:
                 error = np.max(np.abs(actual - expected), axis=0)
-                if not np.all(error <= 1e-9):
+                if not (np.all(error[:3] <= 1e-9) and np.all(error[3:] <= 1e-12)):
                     raise ValueError(f"dense state error {error}")
                 result["dense_max_abs_error"] = np.maximum(
                     error, result.get("dense_max_abs_error", 0.)).tolist()
@@ -56,18 +56,19 @@ def worker(size, repeat, reference, optimized):
             del states
         result["ms"][name] = samples
 
-    measure("propagate", lambda: bg.propagate_two_body(state, times, 398600.4418))
-    # Both builds rotate the exact same baseline states.
+    # A new view forces setup even on a previously sampled time grid.
+    # Both builds rotate the same independently solved states.
+    def propagate(fresh, **options):
+        return bg.propagate_two_body(state, times.view() if fresh else times, 398600.4418, **options)
+
+    measure("propagate", lambda: propagate(False), approximate=optimized)
+    measure("propagate_fresh", lambda: propagate(True), approximate=optimized)
     states = np.load(reference / "propagate.npy")
     measure("inertial_to_fixed", lambda: bg.inertial_to_fixed(states, angles, rate))
+    measure("inertial_to_fixed_fresh", lambda: bg.inertial_to_fixed(states, angles.view(), rate))
     if optimized:
-        # Use a distinct ndarray view for each call so setup is timed
-        # and a previous grid cannot supply the scalar factors.
-        measure("propagate_fresh", lambda: bg.propagate_two_body(state, times.view(), 398600.4418))
-        measure("inertial_to_fixed_fresh",
-                lambda: bg.inertial_to_fixed(states, angles.view(), rate))
-        measure("dense", lambda: bg.propagate_two_body(state, times, 398600.4418, dense=True),
-                approximate=True)
+        measure("propagate_exact", lambda: propagate(False, dense=False))
+        measure("propagate_exact_fresh", lambda: propagate(True, dense=False))
     print(json.dumps(result))
 
 
@@ -107,12 +108,12 @@ def main():
                 ], env=env, text=True, cwd=root)
                 times[name] = json.loads(raw)
             for mode in ("propagate_fresh", "propagate", "inertial_to_fixed_fresh",
-                         "inertial_to_fixed", "dense"):
-                original = "propagate" if mode == "dense" else mode.removesuffix("_fresh")
+                         "inertial_to_fixed", "propagate_exact_fresh", "propagate_exact"):
+                original = mode.replace("_exact", "")
                 old = median(times["baseline"]["ms"][original])
                 new = median(times["optimized"]["ms"][mode])
                 check = "bitwise identical"
-                if mode == "dense":
+                if mode in ("propagate", "propagate_fresh"):
                     check = f"max error {max(times['optimized']['dense_max_abs_error']):.3g}"
                 print(f"{mode} BLOOD_THREADS={count}, {old:.3f} -> {new:.3f} ms, "
                       f"{old/new:.2f}x, {check}", flush=True)
