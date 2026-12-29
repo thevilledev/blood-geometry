@@ -4,6 +4,48 @@ namespace geo_cabi
 @export("geo_rotating_scratch")
 pub fn c_rotating_scratch(inverse: u32, states: [f64], angles: [f64], rate: f64,
         mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        rotate(inverse,states,angles,rate,[],mut out,mut info)
+    }
+}
+
+/// Prepare an opaque grid of three doubles per angle. Discard on failure.
+@export("geo_rotation_grid_scratch")
+pub fn c_rotation_grid_scratch(angles: [f64], mut grid: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    if angles.len() > std.u64.MAX/3 { return ERR_TOO_MANY }
+    info[0] = 3*angles.len()
+    if grid.len() < info[0] { return ERR_OUTPUT }
+    let failed = std.sync.Atomic.new(false)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut grid[0..3*angles.len()],4096*3) { index, mut chunk =>
+            let start = 4096*index
+            if !incantation.orbit.prepare_rotation(angles[start..start+chunk.len()/3],mut chunk) {
+                failed.store(true,.Relaxed)
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        for i: u64 in 0..angles.len() {
+            if !angles[i].is_finite() { info[0] = i; return ERR_NOT_FINITE }
+        }
+    }
+    info[0] = angles.len()
+    OK
+}
+
+/// Use a grid produced by geo_rotation_grid_scratch. Discard output on failure.
+@export("geo_rotating_grid_scratch")
+pub fn c_rotating_grid_scratch(inverse: u32, states: [f64], angles: [f64], rate: f64,
+        grid: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if grid.len()%3 != 0 || grid.len()/3 != angles.len() { return ERR_SHAPE }
+    provide { std.tasks.PoolTasks } {
+        rotate(inverse,states,angles,rate,grid,mut out,mut info)
+    }
+}
+
+priv fn rotate(inverse: u32, states: [f64], angles: [f64], rate: f64, grid: [f64],
+        mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
     if info.len() < INFO_LEN || inverse > 1 || states.len()%6 != 0 ||
             angles.len() != states.len()/6 { return ERR_SHAPE }
     let n = angles.len()
@@ -12,16 +54,22 @@ pub fn c_rotating_scratch(inverse: u32, states: [f64], angles: [f64], rate: f64,
     if out.len() < states.len() { return ERR_OUTPUT }
     if n == 0 { return OK }
     let failed = std.sync.Atomic.new(false)
-    provide { std.tasks.PoolTasks } {
-        std.tasks.par_for_chunks_mut(mut out[0..states.len()],4096*6) { index, mut chunk =>
-            let start = index*4096
-            let end = start+chunk.len()/6
-            if !incantation.orbit.rotating_rows(states[6*start..6*end],angles[start..end],
-                    rate,inverse == 1,mut chunk) {
+    let retry = std.sync.Atomic.new(false)
+    std.tasks.par_for_chunks_mut(mut out[0..states.len()],4096*6) { index, mut chunk =>
+        let start = index*4096
+        let end = start+chunk.len()/6
+        let rv = states[6*start..6*end]
+        let a = angles[start..end]
+        if grid.len() == 0 || !incantation.orbit.try_rotation(rv,a,grid[3*start..3*end],
+                rate,inverse == 1,mut chunk) {
+            if grid.len() != 0 { retry.store(true,.Relaxed) }
+            if !incantation.orbit.rotating_rows(rv,a,rate,inverse == 1,mut chunk) {
                 failed.store(true,.Relaxed)
             }
         }
     }
+    let fallback = std.sync.Atomic.into_inner(move retry)
+    if grid.len() != 0 { info[1] = if fallback { 1 } else { 0 } }
     if std.sync.Atomic.into_inner(move failed) {
         for i: u64 in 0..n {
             for j: u64 in 0..6 {

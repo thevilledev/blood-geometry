@@ -5,6 +5,9 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _native
 from ._batch import check_result, evaluate
+from ._grid import Grid
+
+_angles = Grid()
 
 
 def elements_to_state(elements: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
@@ -70,12 +73,19 @@ def _rotate(state, angle, rate, inverse):
         and hasattr(_native.lib, "geo_rotating_scratch")
     ):
         out = np.empty(state.shape, dtype=np.float64)
-        code, info = _native.call(
-            "geo_rotating_scratch", int(inverse),
-            np.require(state, dtype=np.float64, requirements=["C", "A"]),
-            np.require(angle, dtype=np.float64, requirements=["C", "A"]),
-            float(rate), out,
-        )
+        rv = np.require(state, dtype=np.float64, requirements=["C", "A"])
+        a = np.require(angle, dtype=np.float64, requirements=["C", "A"])
+        args = (int(inverse), rv, a, float(rate))
+        grid = None
+        if (hasattr(_native.lib, "geo_rotating_grid_scratch")
+                and hasattr(_native.lib, "geo_rotation_grid_scratch")):
+            grid = _angles.get(angle, 3, "geo_rotation_grid_scratch", a)
+        if grid is None:
+            code, info = _native.call("geo_rotating_scratch", *args, out)
+        else:
+            code, info = _native.call("geo_rotating_grid_scratch", *args, grid, out)
+            if info[1]:
+                _angles.invalidate(grid)
         check_result(symbol, code, info)
         return out
     return evaluate(symbol, (6,), (state, (6,)), (angle, ()), (rate, ()))

@@ -91,3 +91,17 @@ doubles per state, one angle per state and a single double rate. Pass
 each slice as a pointer and an element count. As with other
 [scratch exports](c-abi.md#rules), discard the output on any failure.
 Error positions follow the packed rows above.
+
+For repeated NumPy angle arrays of at least 256 elements, Python can
+retain one read-only grid of sines, cosines and angle bits up to 32 MiB.
+Both directions share it. A weak reference releases it when the input
+array dies. Each call checks the angles bitwise and computes new states
+using the current rate. Changed chunks use the ordinary rotation kernel.
+
+C callers can prepare a grid with
+`geo_rotation_grid_scratch(angles, grid, info)` and pass exactly three
+doubles per angle to
+`geo_rotating_grid_scratch(inverse, states, angles, rate, grid, out, info)`.
+The grid is opaque and must remain unmodified. Keep it within one build.
+On success `info[0]` gives the row count. The second call sets `info[1]`
+to 1 if any chunk needed a retry, otherwise 0. Discard failed outputs.

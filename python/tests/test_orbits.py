@@ -137,3 +137,38 @@ def test_dense_retries_smaller_blocks_and_preserves_input_order():
     expected = bg.propagate_two_body(rv, times, 1.)
     actual = bg.propagate_two_body(rv, times, 1., dense=True)
     np.testing.assert_allclose(actual, expected, rtol=0., atol=5e-14)
+
+
+def test_repeated_angles_follow_mutation_and_new_states():
+    angles = np.linspace(-0.2, 0.7, 8195)
+    states = np.arange(6. * angles.size).reshape(-1, 6)
+    for i, rotate in enumerate((bg.inertial_to_fixed, bg.fixed_to_inertial) * 2):
+        states[:, 2] *= -1
+        if i == 2:
+            angles[[1, 8194]] = [-0., 2.]
+        rate = 0.05 * i
+        expected = rotate(states, angles, np.full(len(angles), rate))
+        actual = rotate(states, angles, rate)
+        np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+        actual.fill(np.nan)
+    angles[4099] = np.inf
+    with pytest.raises(ValueError, match=f"flat index {4099*8+6}$"):
+        bg.fixed_to_inertial(states, angles, 1.)
+
+
+def test_rotation_factors_are_readonly_and_release_with_angles():
+    import gc
+    import weakref
+    from blood_geometry import _native, _orbits
+
+    if not hasattr(_native.lib, "geo_rotation_grid_scratch"):
+        pytest.skip("older native library")
+    angles = np.arange(512, dtype=float)
+    owner = weakref.ref(angles)
+    bg.inertial_to_fixed(np.ones((512, 6)), angles, 0.)
+    factors = _orbits._angles.lookup(angles, 3)
+    assert factors is not None and not factors.flags.writeable
+    grid = weakref.ref(factors)
+    del factors, angles
+    gc.collect()
+    assert owner() is None and grid() is None
