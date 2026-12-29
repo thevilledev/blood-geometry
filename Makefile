@@ -12,12 +12,12 @@ endif
 
 LIB_DIR := python/src/blood_geometry/_lib
 LIB := $(LIB_DIR)/libblood_geometry.$(LIB_EXT)
-BLOOD_SOURCES := $(wildcard pkg/geo/*.blood pkg/geo_cabi/*.blood) workspace.blood package.lock
+BLOOD_SOURCES := $(wildcard pkg/geo_cabi/*.blood) workspace.blood package.lock
 
 .PHONY: help deps check test asan lib pytest wheel bench clean
 
 help:
-	@echo "make deps    - fetch the locked Blood dependencies (once after cloning; needs the network)"
+	@echo "make deps    - fetch the locked Incantation packages (once after cloning; needs the network)"
 	@echo "make check   - type-check and lint the Blood packages"
 	@echo "make test    - run the Blood tests"
 	@echo "make asan    - run the Blood tests under the address sanitizer"
@@ -28,7 +28,7 @@ help:
 	@echo "make clean   - remove build output"
 	@echo "Set BLOOD_CPU=generic for a library that runs on any 64-bit CPU."
 
-# package.lock pins the test dependency; a fresh clone has to download it once.
+# package.lock pins both Incantation packages.
 deps:
 	$(BLOOD) pkg fetch
 
@@ -39,9 +39,8 @@ check:
 test:
 	$(BLOOD) test
 
-# Tests tagged `fibers` need the VM engine, which the sanitizers do not use.
 asan:
-	$(BLOOD) test --asan --skip-tag fibers
+	$(BLOOD) test --asan
 
 lib: $(LIB)
 

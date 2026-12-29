@@ -1,6 +1,6 @@
 # blood-geometry
 
-Robust computational geometry for NumPy, written in [Blood](https://github.com/anomalyco/blood).
+NumPy and C bindings for the geometry algorithms in [blood-incantation](https://github.com/thevilledev/blood-incantation).
 
 - **Right answers on degenerate input.** Orientation and in-circle tests decide their sign
   exactly, so grids, collinear points, points on one circle and duplicates give correct
@@ -31,7 +31,7 @@ dist = bvh.signed_distance(queries)         # negative inside; needs a closed me
 
 ## Status
 
-Alpha. Blood itself is pre-alpha, and this library pins one compiler version (0.0.23).
+Alpha. Blood itself is pre-alpha, and this library pins one compiler version (0.0.25).
 
 | | |
 |---|---|
@@ -50,7 +50,7 @@ with Clang 16 or newer) and Python 3.9 or newer:
 git clone https://github.com/thevilledev/blood-geometry && cd blood-geometry
 tools/install-blood.sh                 # installs the pinned Blood into ~/.blood
 export PATH="$HOME/.blood/bin:$PATH"
-make deps                              # fetches the one locked test dependency
+make deps                              # fetches both pinned Incantation packages
 python -m pip install build
 make wheel                             # writes python/dist/blood_geometry-*.whl
 python -m pip install python/dist/blood_geometry-*.whl
@@ -112,14 +112,14 @@ loses.
 
 ## Using it from Blood
 
-`pkg/geo` is pure Blood with `caps: []` and no FFI, so a Blood program can depend on it
-without granting anything. `pkg/geo_cabi` is the thin C layer and the only package with FFI.
-[examples/cli](examples/cli) is a small command-line program that uses `geo` directly.
+Blood programs can depend directly on `incantation.triangulation` for 2D geometry
+and `incantation.bvh` for triangle meshes. Both use `caps: []`. The [CLI example](examples/cli)
+shows how to use the indexed hull and Delaunay APIs.
 
-```rust
+```blood
 let xy: Vec<f64> = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0]
-let hull: Vec<u32> = geo.convex_hull(xy)
-let t: geo.Triangulation = geo.delaunay(xy)
+let hull: Vec<u32> = incantation.triangulation.convex_hull(xy)
+let t: incantation.triangulation.Triangulation = incantation.triangulation.delaunay(xy)
 ```
 
 ## Licence

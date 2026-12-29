@@ -1,4 +1,4 @@
-/// A small command-line program on top of `geo`, to show the library used from Blood.
+/// A small command-line program on top of `incantation.triangulation`, to show the library used from Blood.
 ///
 ///     geocli hull points.txt
 ///     geocli delaunay < points.txt
@@ -42,12 +42,12 @@ pub fn parse_points(text: str) -> Vec<f64> fails { BadLine } {
 pub fn run(command: str, xy: Vec<f64>) -> str {
     let out: str = ""
     if command == "hull" {
-        for i in geo.convex_hull(xy) {
+        for i in incantation.triangulation.convex_hull(xy) {
             let k: u64 = 2 * i.to_u64()
             out.push("$i ${xy[k]} ${xy[k + 1]}\n")
         }
     } else if command == "delaunay" {
-        let tris: Vec<u32> = geo.delaunay(xy).triangles()
+        let tris: Vec<u32> = incantation.triangulation.delaunay(xy).triangles()
         for t in 0..tris.len() / 3 {
             out.push("${tris[3 * t]} ${tris[3 * t + 1]} ${tris[3 * t + 2]}\n")
         }
@@ -77,7 +77,7 @@ pub fn main() -> u8 fails { std.sys.IoError } {
                 return 1
             }
         }
-        if geo.first_bad_coord(xy) != xy.len() {
+        if incantation.triangulation.first_bad_coord(xy) != xy.len() {
             std.sys.Stdio.eprintln("geocli: coordinates must be finite, and zero or from 1e-60 to 1e60 in size")
             return 1
         }

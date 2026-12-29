@@ -10,6 +10,12 @@ uses. Blood is Copyright (c) 2026 Anomaly and released under the MIT License. It
 own third-party notices are reproduced in [`licenses/blood/`](licenses/blood/), and are included
 in every wheel.
 
+## Incantation
+
+The wheel links the MIT-licensed `incantation.triangulation` and `incantation.bvh`
+packages from [blood-incantation](https://github.com/thevilledev/blood-incantation).
+Both carry the same copyright and MIT terms as the bundled [LICENSE](LICENSE).
+
 ## Algorithms
 
 The code is written from published descriptions, not ported from other implementations:
