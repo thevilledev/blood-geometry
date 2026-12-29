@@ -203,6 +203,10 @@ original row IDs and distances. Use `tree.within(queries, radius)` to return
 all neighbors or `tree.dbscan(radius, min_points=5)` to cluster the indexed
 points. See the [point-cloud guide](docs/point-cloud.md).
 
+## Transform points and directions
+
+Apply, compose and invert 2D and 3D affine matrices, or interpolate rotations with `slerp`. [API and array layouts](docs/transforms.md)
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

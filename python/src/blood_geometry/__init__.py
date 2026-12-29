@@ -43,7 +43,30 @@ __version__ = "0.2.0"
 
 from ._planes import PlaneFit, fit_plane, point_normals
 
+from ._transforms import (
+    transform_points2d,
+    transform_vectors2d,
+    compose2d,
+    inverse2d,
+    transform_points3d,
+    transform_vectors3d,
+    compose3d,
+    inverse3d,
+    quaternion_matrix,
+    slerp,
+)
+
 __all__ = [
+    "transform_points2d",
+    "transform_vectors2d",
+    "compose2d",
+    "inverse2d",
+    "transform_points3d",
+    "transform_vectors3d",
+    "compose3d",
+    "inverse3d",
+    "quaternion_matrix",
+    "slerp",
     "BOUNDARY",
     "BVH",
     "BloodTrapError",

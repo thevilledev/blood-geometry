@@ -1,0 +1,24 @@
+namespace geo_cabi
+
+/// Stage results to avoid partially writing a caller's output on a domain error.
+priv fn numeric_rows(rows: [f64], width: u64, stride: u64, mut out: [f64],
+        mut info: [u64], evaluate: ([f64], mut [f64]) -> bool) -> i32 {
+    if info.len() < INFO_LEN || rows.len() % width != 0 { return ERR_SHAPE }
+    let count = rows.len()/width
+    if count > std.u64.MAX/stride { return ERR_TOO_MANY }
+    info[0] = count*stride
+    if out.len() < info[0] { return ERR_OUTPUT }
+    for i: u64 in 0..rows.len() {
+        if !rows[i].is_finite() { info[0] = i; return ERR_NOT_FINITE }
+    }
+    let values: Vec<f64> = Vec.filled(count*stride, 0.0)
+    for i: u64 in 0..count {
+        if !evaluate(rows[i*width..(i+1)*width], mut values[i*stride..(i+1)*stride]) {
+            info[0] = i
+            return ERR_RANGE
+        }
+    }
+    for i: u64 in 0..values.len() { out[i] = values[i] }
+    info[0] = count
+    OK
+}

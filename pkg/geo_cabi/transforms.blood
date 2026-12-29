@@ -1,0 +1,81 @@
+namespace geo_cabi
+
+/// Apply affine matrices to 2D points.
+@export("geo_transform_points2d")
+pub fn c_transform_points2d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 2, mut out, mut info) { r, mut y =>
+        incantation.transform.apply(r[0..6], r[6..], false, mut y)
+    }
+}
+
+/// Apply affine matrices to 2D vectors.
+@export("geo_transform_vectors2d")
+pub fn c_transform_vectors2d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 8, 2, mut out, mut info) { r, mut y =>
+        incantation.transform.apply(r[0..6], r[6..], true, mut y)
+    }
+}
+
+/// Compose 2D affine matrices, right operand first.
+@export("geo_compose2d")
+pub fn c_compose2d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 12, 6, mut out, mut info) { r, mut y =>
+        incantation.transform.compose(r[0..6], r[6..], mut y)
+    }
+}
+
+/// Invert 2D affine matrices, including translation.
+@export("geo_inverse2d")
+pub fn c_inverse2d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 6, 6, mut out, mut info) { r, mut y =>
+        incantation.transform.inverse(r, mut y)
+    }
+}
+
+/// Apply affine matrices to 3D points.
+@export("geo_transform_points3d")
+pub fn c_transform_points3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 15, 3, mut out, mut info) { r, mut y =>
+        incantation.transform.apply(r[0..12], r[12..], false, mut y)
+    }
+}
+
+/// Apply affine matrices to 3D vectors.
+@export("geo_transform_vectors3d")
+pub fn c_transform_vectors3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 15, 3, mut out, mut info) { r, mut y =>
+        incantation.transform.apply(r[0..12], r[12..], true, mut y)
+    }
+}
+
+/// Compose 3D affine matrices, right operand first.
+@export("geo_compose3d")
+pub fn c_compose3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 24, 12, mut out, mut info) { r, mut y =>
+        incantation.transform.compose(r[0..12], r[12..], mut y)
+    }
+}
+
+/// Invert 3D affine matrices, including translation.
+@export("geo_inverse3d")
+pub fn c_inverse3d(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 12, 12, mut out, mut info) { r, mut y =>
+        incantation.transform.inverse(r, mut y)
+    }
+}
+
+/// Convert scalar-last quaternions to active rotation matrices.
+@export("geo_quaternion_matrix")
+pub fn c_quaternion_matrix(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 4, 9, mut out, mut info) { r, mut y =>
+        incantation.transform.rotation(r, mut y)
+    }
+}
+
+/// Interpolate scalar-last rotations on the shortest arc for fractions in [0, 1].
+@export("geo_slerp")
+pub fn c_slerp(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    numeric_rows(rows, 9, 4, mut out, mut info) { r, mut y =>
+        incantation.transform.slerp(r[0..4], r[4..8], r[8], mut y)
+    }
+}
