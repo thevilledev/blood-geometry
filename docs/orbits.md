@@ -30,7 +30,7 @@ Pass one six-component state, an array of elapsed times and a scalar
 `mu` to `propagate_two_body`. The output shape is `elapsed.shape + (6,)`.
 The binding prepares the orbit once and splits independent samples across
 the [native worker pool](c-abi.md#threads). Times can repeat or arrive
-out of order. Each answer starts from the original epoch, so no error
+out of order. By default each answer starts from the epoch, so no error
 accumulates from earlier samples. Batched states and gravitational
 parameters still follow the broadcasting rules below.
 
@@ -42,6 +42,25 @@ and preserve the output buffer on failure. Nonfinite coordinates refer to
 the flattened logical rows `[x,y,z,vx,vy,vz,time,mu]` even when the state
 and gravitational parameter are shared. Domain errors identify the first
 failing row in input order.
+
+### Dense sampling
+
+For closely spaced times on a mildly eccentric ellipse, use
+`propagate_two_body(state, elapsed, mu, dense=True)` to allow small
+floating-point differences. The default still solves each time separately.
+Dense sampling preserves the output layout and returns the original state
+at zero. Results can vary slightly with the grouping of times.
+
+Each block starts with an independent solve near its middle. A seventh-degree
+Taylor expansion of position and velocity covers offsets up to 1/128 of
+the initial dynamical time, `sqrt(norm(r)**3 / mu)`. Blocks shrink to fit
+the time range. Short or unsuitable blocks, open orbits, long time spans,
+batched states and older libraries fall back to independent solves.
+Use the default when you need bitwise agreement with those solves.
+
+The optional C export `geo_propagate_two_body_dense_scratch` takes the
+same arguments as `geo_propagate_two_body_series`. Discard its output
+on any failure. The original C exports retain their error behavior.
 
 ## Array interface
 

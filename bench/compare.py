@@ -210,9 +210,11 @@ def orbit(run, n):
             raise RuntimeError(sol.message)
         return np.ascontiguousarray(sol.y.T)
 
+    # Check each propagation mode directly against the same SciPy trajectory.
     run.compare("Two-body states", n, {
-        "Geometry": lambda: bg.propagate_two_body(initial, t, mu),
         "SciPy": integrate,
+        "Geometry": lambda: bg.propagate_two_body(initial, t, mu),
+        "Geometry dense": lambda: bg.propagate_two_body(initial, t, mu, dense=True),
     }, atol=1e-6, rtol=0)
     states = bg.propagate_two_body(initial, t, mu)
     rate = 7.292115e-5
@@ -380,6 +382,8 @@ def main():
     parser.add_argument("--size", type=int, default=1_000_000)
     parser.add_argument("--repeat", type=int, default=7)
     focus = parser.add_mutually_exclusive_group()
+    focus.add_argument("--orbit-only", action="store_true",
+                       help="compare two-body propagation and frame rotation with SciPy and NumPy")
     focus.add_argument("--broadcast-only", action="store_true",
                        help="compare paired rows and crossed grids with NumPy (square size)")
     focus.add_argument("--shared-only", action="store_true",
@@ -392,7 +396,9 @@ def main():
     if args.pyo3 and os.getenv("BLOOD_GEOMETRY_LIB"):
         parser.error("unset BLOOD_GEOMETRY_LIB to use the same local build in both adapters")
     run = Run(args.repeat)
-    if args.broadcast_only:
+    if args.orbit_only:
+        orbit(run, args.size)
+    elif args.broadcast_only:
         broadcast_cases(run, args.size)
     elif args.shared_only:
         transforms(run, args.size, shared_only=True)

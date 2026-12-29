@@ -47,3 +47,29 @@ test "series errors preserve packed positions and never commit a partial result"
     assert info[0] == 0
     for x in out { assert x == 9.0 }
 }
+
+test "dense scratch checks capacity, time order and the tail" {
+    let n: u64 = 4099
+    let state: Vec<f64> = [1.0,-0.0,0.0,0.0,1.0,0.0]
+    let t: Vec<f64> = Vec.filled(n,0.0)
+    let out: Vec<f64> = Vec.filled(6*n+1,-9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    for i: u64 in 0..n { t[i] = (i.to_f64()-1024.0)*1e-6 }
+    assert c_propagate_two_body_dense_scratch(state,t,1.0,mut out[0..6*n-1],mut info) == ERR_OUTPUT
+    assert info[0] == 6*n && out[0] == -9.0
+    assert c_propagate_two_body_dense_scratch(state,t,1.0,mut out,mut info) == OK
+    assert info[0] == n && out[6*n] == -9.0
+    for i: u64 in 0..n {
+        assert (out[6*i]-t[i].cos()).abs() < 5e-14
+        assert (out[6*i+1]-t[i].sin()).abs() < 5e-14
+    }
+    assert out[6*1024+1].to_bits() == state[1].to_bits()
+    t[3111] = std.f64.NAN
+    assert c_propagate_two_body_dense_scratch(state,t,-1.0,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 8*3111+6
+    t[3111] = 1e308
+    t[2050] = 1e308
+    assert c_propagate_two_body_dense_scratch(state,t,4.0,mut out,mut info) == ERR_RANGE
+    assert info[0] == 2050
+    assert c_propagate_two_body_dense_scratch(state,[],0.0,mut out,mut info) == OK
+}

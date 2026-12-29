@@ -94,3 +94,46 @@ def test_paired_frame_error_order():
     angles[8192] = 0.
     with pytest.raises(ValueError, match="at row 4097$"):
         bg.inertial_to_fixed(state, angles, 2.)
+
+
+def test_dense_samples_preserve_epoch_and_invariants():
+    rv = np.array([7000., -550., 1100., .5, 7.7, 1.2])
+    mu = 398600.4418
+    t = np.linspace(-12., 12., 4097, dtype=">f8")[::-1]
+    t[41] = t[40]
+    t.setflags(write=False)
+    reference = bg.propagate_two_body(rv, t, mu)
+    states = bg.propagate_two_body(rv, t, mu, dense=True)
+    assert states.shape == (4097, 6) and states.dtype == np.float64
+    np.testing.assert_array_equal(states[2048], rv)
+    np.testing.assert_array_equal(states[41], states[40])
+    np.testing.assert_allclose(states, reference, rtol=0., atol=1e-9)
+    p, v = states[:, :3], states[:, 3:]
+    energy = .5 * np.sum(v*v, axis=1) - mu/np.linalg.norm(p, axis=1)
+    np.testing.assert_allclose(energy, energy[2048], rtol=1e-13)
+    momentum = np.cross(p, v)
+    np.testing.assert_allclose(momentum, np.broadcast_to(momentum[2048], momentum.shape),
+                               rtol=1e-13)
+
+
+@pytest.mark.parametrize("speed", [1., 1.3, 2.])
+def test_dense_fallback_and_errors(speed):
+    state = [1., 0., 0., 0., speed, 0.]
+    times = np.arange(4099, dtype=float)
+    expected = bg.propagate_two_body(state, times, 1.)
+    actual = bg.propagate_two_body(state, times, 1., dense=True)
+    np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+    assert bg.propagate_two_body(state, times[:0], 1., dense=True).shape == (0, 6)
+    times[3100] = np.nan
+    with pytest.raises(ValueError, match=f"flat index {3100*8+6}$"):
+        bg.propagate_two_body(state, times, -1., dense=True)
+    with pytest.raises(ValueError, match="at row 0$"):
+        bg.propagate_two_body(state, times[:40], 0., dense=True)
+
+
+def test_dense_retries_smaller_blocks_and_preserves_input_order():
+    rv = np.array([1., 0., 0., 0., 1., 0.])
+    times = np.linspace(-.08, .08, 4191).reshape(3, -1)[:, ::-1]
+    expected = bg.propagate_two_body(rv, times, 1.)
+    actual = bg.propagate_two_body(rv, times, 1., dense=True)
+    np.testing.assert_allclose(actual, expected, rtol=0., atol=5e-14)

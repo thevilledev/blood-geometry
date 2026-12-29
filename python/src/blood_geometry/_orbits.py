@@ -17,8 +17,14 @@ def state_to_elements(state: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
     return evaluate("geo_state_to_elements", (6,), (state, (6,)), (mu, ()))
 
 
-def propagate_two_body(state: ArrayLike, elapsed: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
-    """Sample a nonradial orbit at signed times relative to the input state epoch."""
+def propagate_two_body(
+    state: ArrayLike, elapsed: ArrayLike, mu: ArrayLike, *, dense: bool = False,
+) -> NDArray[np.float64]:
+    """Sample a nonradial orbit at signed times relative to the input state epoch.
+
+    Set dense=True to allow local Taylor approximations on short arcs
+    of mild ellipses. Results may differ slightly from independent solves.
+    """
     state, elapsed, mu = np.asarray(state), np.asarray(elapsed), np.asarray(mu)
     # Older ABI 1 libraries selected with BLOOD_GEOMETRY_LIB only support
     # the packed export. Keep the general broadcasting path for them.
@@ -29,8 +35,11 @@ def propagate_two_body(state: ArrayLike, elapsed: ArrayLike, mu: ArrayLike) -> N
         and hasattr(_native.lib, "geo_propagate_two_body_series")
     ):
         out = np.empty(elapsed.shape + (6,), dtype=np.float64)
+        symbol = "geo_propagate_two_body_series"
+        if dense and hasattr(_native.lib, "geo_propagate_two_body_dense_scratch"):
+            symbol = "geo_propagate_two_body_dense_scratch"
         code, info = _native.call(
-            "geo_propagate_two_body_series",
+            symbol,
             np.require(state, dtype=np.float64, requirements=["C", "A"]),
             np.require(elapsed, dtype=np.float64, requirements=["C", "A"]),
             float(mu),
