@@ -1,7 +1,7 @@
 # Benchmarks
 
 See the [single-worker results](../docs/bench.md) for the comparison tables.
-The [measured revision](https://github.com/thevilledev/blood-geometry/commit/8c2148de5a825772cfbf1514e9281d9cd9f955c5)
+The [spatial comparison](https://github.com/thevilledev/blood-geometry/commit/8c2148de5a825772cfbf1514e9281d9cd9f955c5)
 used Blood 0.0.25 and the default release target on macOS 27.3.1 arm64. From
 the root of the current checkout with the [development environment](../docs/development.md#set-up) active, run
 
@@ -22,6 +22,25 @@ and maximum absolute errors. IDs, masks and NaN positions must match.
 The [optional PyO3 comparison](compare.json) uses the same native export as
 ctypes. Build it with `sh bench/pyo3/build.sh`, add `build` to `PYTHONPATH`
 and pass `--pyo3` to the full run.
+
+## Orbits and frames
+
+Use the [orbital comparison revision](https://github.com/thevilledev/blood-geometry/commit/3ced00f706a92f581f6bc5da7920b9407a4f95bf)
+with the same release settings. Build the previous Geometry main separately.
+
+```sh
+git worktree add --detach ../geo-orbit-base f59e992
+make -C ../geo-orbit-base deps lib
+python bench/propagation.py --baseline ../geo-orbit-base --repeat 9 --threads 1 8 --json build/orbit_releases.json
+python bench/compare.py --orbit-only --repeat 9 --json build/orbit_frameworks.json
+```
+
+[Framework samples](orbit_frameworks.json) compare each propagation mode
+with SciPy DOP853 at a million times from 0 to 5,400 seconds. Each rotation
+uses the same states, angles and scalar rate. The [release runs](orbit_releases.json)
+check default propagation and rotation byte for byte after every call.
+Dense output is checked to 1e-9 absolute per component against the previous
+build. The recorded maximum differences apply to this input.
 
 ## Geometry revisions
 

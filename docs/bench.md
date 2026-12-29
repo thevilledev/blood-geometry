@@ -8,6 +8,20 @@ than the original Geometry build with byte-identical results.
 One worker, one million results unless noted, identical float64 inputs.
 Times are median milliseconds over nine calls on an Apple M1 Pro.
 
+## Orbits and frames
+
+| Workload | Geometry | Reference | Fastest | vs Geometry [f59e992](https://github.com/thevilledev/blood-geometry/commit/f59e992c572dba544de7fb781177666081515941) |
+|---|---:|---|---:|---:|
+| Two-body, `dense=True` | **3.654** | SciPy 43.19 | Geometry 11.82× | 357.13× |
+| Two-body, default | 1127.57 | SciPy **43.19** | SciPy 26.11× | 1.13× |
+| Inertial to fixed | **3.358** | NumPy 24.20 | Geometry 7.21× | 7.10× |
+
+[Framework timings](../bench/orbit_frameworks.json) use one orbit sampled over
+5,400 seconds. [Dense sampling](orbits.md#dense-sampling) differed from the
+original by at most 7.3e-11 km and 6.8e-14 km/s.
+Default propagation and rotation matched every byte in the separate
+[release comparison](../bench/orbit_releases.json).
+
 ## Per-row transforms and ray–plane intersections
 
 | Workload | Geometry | NumPy | vs NumPy | vs original | vs previous |
@@ -34,11 +48,8 @@ and [previous main](https://github.com/thevilledev/blood-geometry/commit/e7bb2a1
 | Natural cubic spline | 60.48 | SciPy | 134.10 | **Geometry** 2.22× |
 | 3D linear track | 67.06 | NumPy | 393.05 | **Geometry** 5.86× |
 | Point-in-polygon join | 473.58 | Shapely, prebuilt points | 828.81 | **Geometry** 1.75× |
-| Two-body states | 1280.56 | SciPy | 43.78 | **SciPy** 29.25× |
-| Inertial to fixed | 24.28 | NumPy | 24.15 | NumPy by 0.54% |
 
-Indexes are prebuilt. SciPy integrates one orbit and interpolates a million
-states. Geometry solves each requested time independently.
+Indexes are prebuilt.
 
 [Reproduce](../bench/README.md) · [Paired rows and grids](../bench/broadcast_numpy.json) ·
 [Shared inputs](../bench/shared_numpy.json) · [Other frameworks](../bench/frameworks.json) ·
