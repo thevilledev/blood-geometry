@@ -29,6 +29,13 @@ The wheel includes the native library. NumPy is the only Python runtime dependen
 If you have several Clang versions installed, set `BLOOD_CC` to the compiler path
 before running `make wheel`.
 
+## Fit a surface to XYZ samples
+
+For an unconnected point cloud, call `bg.fit_plane(points)` to recover a
+centroid, unit normal and RMS error. Use `bg.point_normals(points, k=12)`
+for local estimates. The [plane fitting guide](docs/planes.md) explains
+how to identify neighborhoods without a unique normal.
+
 ## Triangulate a set of points
 
 Start with a square and a point in the middle. The hull contains the four corners.

@@ -41,6 +41,8 @@ from ._topology import MeshTopology, mesh_topology, vertex_normals
 
 __version__ = "0.2.0"
 
+from ._planes import PlaneFit, fit_plane, point_normals
+
 __all__ = [
     "BOUNDARY",
     "BVH",
@@ -54,6 +56,9 @@ __all__ = [
     "MIN_COORD",
     "MeshTopology",
     "OUTSIDE",
+    "PlaneFit",
+    "fit_plane",
+    "point_normals",
     "RayHits",
     "TriMesh2D",
     "TriangleSamples",

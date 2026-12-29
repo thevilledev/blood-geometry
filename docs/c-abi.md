@@ -103,6 +103,7 @@ See [triangle sampling](sampling.md#c-interface) for face neighbors and batched 
 | `geo_bvh_ray_cast(verts, faces, boxes, links, order, origins, dirs, out, info)` | 4 doubles per ray: `t`, `w1`, `w2`, face or -1 |
 | `geo_bvh_closest(verts, faces, boxes, links, order, queries, out, info)` | 5 doubles per query: point, distance, face |
 | `geo_bvh_signed_distance(..., edge_n, vert_n, inward, queries, out, info)` | As above, distance negative inside |
+| [`geo_fit_plane` and `geo_point_normals`](planes.md#c-interface) | Fit a plane to XYZ rows or estimate unit normals with a validity mask |
 | `geo_selftest_trap(xs)` | Traps on purpose and returns 0, to test trap reporting |
 
 Both ring operations accept open or explicitly closed rings of projected x, y pairs.
