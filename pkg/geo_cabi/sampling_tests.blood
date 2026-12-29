@@ -1,0 +1,64 @@
+namespace geo_cabi
+
+test "triangle index handles mixed winding, boundary ties and misses" {
+    let v: Vec<f64> = [0.0, 0.0, 2.0, 0.0, 2.0, 2.0, 0.0, 2.0]
+    let f: Vec<u32> = [0, 1, 2, 0, 3, 2]
+    let i = info()
+    assert c_box_size(2, mut i) == OK
+    let boxes: Vec<f64> = Vec.filled(i[0], -1.0)
+    let links: Vec<u64> = Vec.filled(i[1], 99)
+    let adj: Vec<i64> = Vec.filled(6, 99)
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i) == OK
+    assert adj == [-1i64, 1i64, -1i64, -1i64, 0i64, -1i64]
+    let q: Vec<f64> = [1.0, 1.0, 0.5, 1.5, -1.0, 0.0]
+    let out: Vec<f64> = Vec.filled(13, 99.0)
+    assert c_trimesh_locate(v, f, boxes, links, q, mut out, mut i) == OK
+    assert i[0] == 12 && out[12] == 99.0
+    assert out[0] == 0.0 && out[1] == 0.5 && out[2] == 0.0 && out[3] == 0.5
+    assert out[4] == 1.0 && out[5] == 0.25 && out[6] == 0.5 && out[7] == 0.25
+    assert out[8] == -1.0 && out[9] == 0.0 && out[10] == 0.0 && out[11] == 0.0
+}
+
+test "triangle construction rejects invalid inputs before writing" {
+    let v: Vec<f64> = [0.0, 0.0, 2.0, 0.0, 2.0, 2.0, 0.0, 2.0]
+    let f: Vec<u32> = [0, 1, 2, 0, 3, 2, 0, 1, 2]
+    let boxes: Vec<f64> = Vec.filled(16, -1.0)
+    let links: Vec<u64> = Vec.filled(6, 99)
+    let adj: Vec<i64> = Vec.filled(9, 99)
+    let i = info()
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i[0..1]) == ERR_SHAPE
+    assert c_trimesh_build(v, f[0..8], mut adj, mut boxes, mut links, mut i) == ERR_SHAPE
+    assert c_trimesh_build(v, f, mut adj[0..8], mut boxes, mut links, mut i) == ERR_OUTPUT
+    assert i[0] == 9 && i[1] == 16 && i[2] == 6
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i) == ERR_BAD_MESH && i[0] == 3
+    f[8] = 4
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i) == ERR_INDEX && i[0] == 8
+    f[8] = 1
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i) == ERR_BAD_MESH && i[0] == 2
+    v[2] = 1e-70
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i) == ERR_RANGE && i[0] == 2
+    for id in adj { assert id == 99 }
+    for id in links { assert id == 99 }
+    for x in boxes { assert x == -1.0 }
+}
+
+test "triangle queries validate shapes and reject damaged links without partial writes" {
+    let v: Vec<f64> = [0.0, 0.0, 2.0, 0.0, 2.0, 2.0]
+    let f: Vec<u32> = [0, 1, 2]
+    let boxes: Vec<f64> = Vec.filled(4, -1.0)
+    let links: Vec<u64> = [99]
+    let adj: Vec<i64> = Vec.filled(3, 99)
+    let i = info()
+    assert c_trimesh_build(v, f, mut adj, mut boxes, mut links, mut i) == OK
+    let q: Vec<f64> = [-1.0, 0.0, 1.0, 1.0]
+    let out: Vec<f64> = Vec.filled(8, 99.0)
+    assert c_trimesh_locate(v, f, boxes, links, q, mut out[0..7], mut i) == ERR_OUTPUT
+    assert i[0] == 8
+    assert c_trimesh_locate(v, f, boxes, links, q[0..3], mut out, mut i) == ERR_SHAPE
+    assert c_trimesh_locate(v, f, boxes[0..3], links, q, mut out, mut i) == ERR_BAD_BOX
+    links[0] = 99
+    assert c_trimesh_locate(v, f, boxes, links, q, mut out, mut i) == ERR_BAD_BOX
+    q[2] = std.f64.NAN
+    assert c_trimesh_locate(v, f, boxes, links, q, mut out, mut i) == ERR_NOT_FINITE && i[0] == 2
+    for x in out { assert x == 99.0 }
+}

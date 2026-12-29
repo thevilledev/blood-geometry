@@ -78,6 +78,8 @@ Most results fit in a buffer sized from the input. Rectangle intersections use a
 
 The count actually written comes back in `info[0]`.
 
+See [triangle sampling](sampling.md#c-interface) for face neighbors and batched barycentric queries.
+
 ## Functions
 
 2D points are `x, y` pairs in one flat array; 3D points are `x, y, z` triples.
