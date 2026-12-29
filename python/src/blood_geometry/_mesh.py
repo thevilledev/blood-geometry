@@ -11,12 +11,13 @@ from numpy.typing import ArrayLike, NDArray
 
 from . import _native
 from ._native import GeometryError
+from ._sampling import _Interpolation
 
 _STATE_VERSION = 1
 
 
 @dataclass(frozen=True)
-class RayHits:
+class RayHits(_Interpolation):
     """The result of :meth:`BVH.ray_cast`. Each field has one entry per ray."""
 
     #: Distance to the first hit, in multiples of the ray's direction vector. ``inf`` on a miss.

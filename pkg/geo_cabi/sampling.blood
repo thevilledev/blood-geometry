@@ -1,0 +1,107 @@
+/// Planar triangle queries. The caller owns an immutable R-tree over face
+/// bounds, with the same buffer layout as geo_box_build.
+namespace geo_cabi
+
+pub const ERR_BAD_MESH: i32 = -13
+
+/// Build once. Neighbors are opposite each corner, with -1 at the boundary.
+/// Size boxes and links using geo_box_size(number of triangles).
+@export("geo_trimesh_build")
+pub fn c_trimesh_build(vertices: [f64], faces: [u32], mut neighbors: [i64],
+    mut boxes: [f64], mut links: [u64], mut info: [u64]) -> i32 {
+    let code = check_points2(vertices, mut info)
+    if code != OK { return code }
+    if faces.len() % 3 != 0 { return ERR_SHAPE }
+    let count = faces.len() / 3
+    if count > incantation.triangulation.GHOST.to_u64() { return ERR_TOO_MANY }
+    for i: u64 in 0..faces.len() {
+        if faces[i].to_u64() >= vertices.len() / 2 {
+            info[0] = i
+            return ERR_INDEX
+        }
+    }
+    let .Some(size) = incantation.rtree.packed_size(count, BOX_FANOUT) else { return ERR_TOO_MANY }
+    info[0] = faces.len()
+    info[1] = size.boxes
+    info[2] = size.links
+    if neighbors.len() < faces.len() || boxes.len() < size.boxes || links.len() < size.links {
+        return ERR_OUTPUT
+    }
+    for i: u64 in 0..count {
+        let a = 2 * faces[3 * i].to_u64()
+        let b = 2 * faces[3 * i + 1].to_u64()
+        let c = 2 * faces[3 * i + 2].to_u64()
+        if incantation.triangulation.orient2d_xy(vertices[a], vertices[a + 1],
+            vertices[b], vertices[b + 1], vertices[c], vertices[c + 1]) == 0 {
+            info[0] = i
+            return ERR_BAD_MESH
+        }
+    }
+    let .Some(adjacent) = incantation.triangulation.face_neighbors(faces) else {
+        info[0] = count
+        return ERR_BAD_MESH
+    }
+    let bounds: Vec<f64> = Vec.filled(4 * count, 0.0)
+    for i: u64 in 0..count {
+        for d: u64 in 0..2 {
+            let a = vertices[2 * faces[3 * i].to_u64() + d]
+            let b = vertices[2 * faces[3 * i + 1].to_u64() + d]
+            let c = vertices[2 * faces[3 * i + 2].to_u64() + d]
+            bounds[4 * i + d] = std.num.min(a, std.num.min(b, c))
+            bounds[4 * i + d + 2] = std.num.max(a, std.num.max(b, c))
+        }
+    }
+    if !incantation.rtree.packed_build(bounds, BOX_FANOUT, mut boxes[0..size.boxes], mut links[0..size.links]) {
+        return ERR_BAD_BOX
+    }
+    for i: u64 in 0..adjacent.len() {
+        neighbors[i] = if adjacent[i] == incantation.triangulation.GHOST { -1 } else { adjacent[i].to_i64() }
+    }
+    OK
+}
+
+/// Use unchanged buffers from geo_trimesh_build. One row of four doubles
+/// per query: face ID and weights, or (-1, 0, 0, 0) outside the mesh.
+@export("geo_trimesh_locate")
+pub fn c_trimesh_locate(vertices: [f64], faces: [u32], boxes: [f64], links: [u64],
+    queries: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if vertices.len() % 2 != 0 || faces.len() % 3 != 0 { return ERR_SHAPE }
+    let code = check_points2(queries, mut info)
+    if code != OK { return code }
+    let count = faces.len() / 3
+    let .Some(size) = incantation.rtree.packed_size(count, BOX_FANOUT) else { return ERR_BAD_BOX }
+    if boxes.len() != size.boxes || links.len() != size.links { return ERR_BAD_BOX }
+    let n = queries.len() / 2
+    info[0] = 4 * n
+    if out.len() < 4 * n { return ERR_OUTPUT }
+    // Stage hits so a damaged link encountered late never partially fills out.
+    let hits: Vec<incantation.triangulation.Sample> = Vec.filled(n, incantation.triangulation.Sample.miss())
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut hits, QUERY_CHUNK) { index, mut chunk =>
+            for i: u64 in 0..chunk.len() {
+                let j = 2 * (index * QUERY_CHUNK + i)
+                let x = queries[j]
+                let y = queries[j + 1]
+                let p = incantation.triangulation.Point2 { x, y }
+                let rect = incantation.rtree.Rect { min_x: x, min_y: y, max_x: x, max_y: y }
+                let hit = incantation.triangulation.Sample.miss()
+                let ok = incantation.rtree.visit_packed(count, boxes, links, rect) { id =>
+                    hit.consider(vertices, faces, id, p)
+                }
+                if !ok { hit.u = -1.0 }
+                chunk[i] = hit
+            }
+        }
+    }
+    for hit in hits {
+        if hit.u < 0.0 { return ERR_BAD_BOX }
+    }
+    for i: u64 in 0..n {
+        let h = hits[i]
+        out[4 * i] = if h.face == incantation.triangulation.GHOST { -1.0 } else { h.face.to_f64() }
+        out[4 * i + 1] = h.u
+        out[4 * i + 2] = h.v
+        out[4 * i + 3] = h.w
+    }
+    OK
+}
