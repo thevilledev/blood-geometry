@@ -1,5 +1,11 @@
 # Examples
 
+## Terminal viewer
+
+Run `make orbit` from the repository root for an interactive Earth, rocket,
+spacecraft, satellite and terrain viewer. See [Orbit](orbit) for keyboard
+and mouse controls, custom meshes and benchmarks.
+
 ## Notebooks
 
 Three Jupyter notebooks, stored with their output so they can be read on GitHub:
