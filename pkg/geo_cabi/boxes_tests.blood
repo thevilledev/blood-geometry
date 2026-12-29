@@ -87,3 +87,69 @@ test "wrong offsets, short capacity and damaged box links never partially fill a
     assert c_box_fill(2, boxes, links, rows, offsets, mut ids, mut i) == ERR_BAD_BOX
     for id in ids { assert id == 99 }
 }
+
+test "nearest boxes use squared gap distances, ID ties and clipped k" {
+    let i = info()
+    let boxes: Vec<f64> = Vec.filled(12, -1.0)
+    let links: Vec<u64> = Vec.filled(5, 99)
+    assert c_box_build(two_boxes(), mut boxes, mut links, mut i) == OK
+    let points: Vec<f64> = [1.0, 0.0, 0.0, 1.0, 6.0, 6.0]
+    let ids: Vec<u64> = Vec.filled(7, 99)
+    let d: Vec<f64> = Vec.filled(7, -1.0)
+    assert c_box_nearest(2, boxes, links, points, std.u64.MAX, mut ids, mut d, mut i) == OK
+    assert i[0] == 6 && i[1] == 2
+    assert ids == [0u64, 1u64, 1u64, 0u64, 0u64, 1u64, 99u64]
+    assert d == [0.0f64, 0.0, 0.0, 1.0, 25.0, 50.0, -1.0]
+    assert c_box_nearest(2, boxes, links, points, 0, mut ids[0..0], mut d[0..0], mut i) == OK
+    assert i[0] == 0 && i[1] == 0
+    assert c_box_nearest(0, [], [], points, 1, mut ids[0..0], mut d[0..0], mut i) == OK
+    assert i[0] == 0 && i[1] == 0
+    assert c_box_nearest(2, boxes, links, [], 1, mut ids[0..0], mut d[0..0], mut i) == OK
+    assert i[0] == 0 && i[1] == 1
+}
+
+test "nearest boxes preflight both output capacities and the whole query batch" {
+    let i = info()
+    let boxes: Vec<f64> = Vec.filled(12, -1.0)
+    let links: Vec<u64> = Vec.filled(5, 99)
+    assert c_box_build(two_boxes(), mut boxes, mut links, mut i) == OK
+    let q: Vec<f64> = [0.0, 0.0, 1.0, 1.0]
+    let ids: Vec<u64> = Vec.filled(4, 99)
+    let d: Vec<f64> = Vec.filled(4, -1.0)
+    assert c_box_nearest(2, boxes, links, q, 2, mut ids[0..3], mut d, mut i) == ERR_OUTPUT
+    assert c_box_nearest(2, boxes, links, q, 2, mut ids, mut d[0..3], mut i) == ERR_OUTPUT
+    assert i[0] == 4 && i[1] == 2
+    assert c_box_nearest(2, boxes, links, q, 1, mut ids, mut d, mut i[0..1]) == ERR_SHAPE
+    assert c_box_nearest(2, boxes, links, q[0..3], 1, mut ids, mut d, mut i) == ERR_SHAPE
+    assert c_box_nearest(2, boxes[0..11], links, q, 1, mut ids, mut d, mut i) == ERR_BAD_BOX
+    assert c_box_nearest(2, boxes, links[0..4], q, 1, mut ids, mut d, mut i) == ERR_BAD_BOX
+    q[3] = 1e-70
+    assert c_box_nearest(2, boxes, links, q, 1, mut ids, mut d, mut i) == ERR_RANGE && i[0] == 3
+    q[3] = std.f64.NAN
+    assert c_box_nearest(2, boxes, links, q, 0, mut ids, mut d, mut i) == ERR_NOT_FINITE && i[0] == 3
+    for id in ids { assert id == 99 }
+    for x in d { assert x == -1.0 }
+}
+
+test "a damaged subtree reached only by a later point publishes no nearest results" {
+    let i = info()
+    let items: Vec<f64> = []
+    for row in 0..17 {
+        let x = row.to_f64()
+        items.push(x)
+        items.push(0.0)
+        items.push(x)
+        items.push(0.0)
+    }
+    assert c_box_size(17, mut i) == OK
+    let boxes: Vec<f64> = Vec.filled(i[0], 0.0)
+    let links: Vec<u64> = Vec.filled(i[1], 0)
+    assert c_box_build(items, mut boxes, mut links, mut i) == OK
+    // Seventeen leaves, two parents, one root. Damage the second parent.
+    links[22] = std.u64.MAX
+    let queries: Vec<f64> = [boxes[0], 0.0, boxes[64], 0.0]
+    let ids: Vec<u64> = Vec.filled(2, 99)
+    let d: Vec<f64> = Vec.filled(2, -1.0)
+    assert c_box_nearest(17, boxes, links, queries, 1, mut ids, mut d, mut i) == ERR_BAD_BOX
+    assert ids == [99u64, 99u64] && d == [-1.0f64, -1.0]
+}
