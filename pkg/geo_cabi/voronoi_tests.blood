@@ -1,0 +1,39 @@
+namespace geo_cabi
+
+test "Voronoi size, duplicate spans and untouched capacity" {
+    let i = info()
+    let points: Vec<f64> = [0.0, 0.0, 2.0, 0.0, 0.0, 0.0]
+    let bounds: Vec<f64> = [0.0, 0.0, 2.0, 2.0]
+    assert c_voronoi_size(points, bounds, mut i) == OK && i[0] == 4 && i[1] == 16
+    let offsets: Vec<u64> = Vec.filled(5, 99)
+    let vertices: Vec<f64> = Vec.filled(17, -1.0)
+    assert c_voronoi_cells(points, bounds, mut offsets[0..3], mut vertices, mut i) == ERR_OUTPUT
+    assert c_voronoi_cells(points, bounds, mut offsets, mut vertices[0..15], mut i) == ERR_OUTPUT
+    assert i[0] == 4 && i[1] == 16
+    for v in offsets { assert v == 99 }
+    for v in vertices { assert v == -1.0 }
+    assert c_voronoi_cells(points, bounds, mut offsets, mut vertices, mut i) == OK
+    assert offsets == [0, 4, 8, 8, 99]
+    assert vertices[2] == 1.0 && vertices[4] == 1.0 && vertices[16] == -1.0
+    assert c_voronoi_cells([], bounds, mut offsets, mut vertices[0..0], mut i) == OK
+    assert i[0] == 1 && i[1] == 0 && offsets[0] == 0
+}
+
+test "Voronoi malformed arrays, empty bounds and unsupported coordinates" {
+    let i = info()
+    let bounds: Vec<f64> = [0.0, 0.0, 2.0, 2.0]
+    let offsets: Vec<u64> = [99, 99]
+    let vertices: Vec<f64> = Vec.filled(8, -1.0)
+    assert c_voronoi_size([], bounds, mut i[0..1]) == ERR_SHAPE
+    assert c_voronoi_size([1.0], bounds, mut i) == ERR_SHAPE
+    assert c_voronoi_size([], bounds[0..3], mut i) == ERR_SHAPE
+    assert c_voronoi_cells([1.0, 1e-70], bounds, mut offsets, mut vertices, mut i) == ERR_RANGE
+    assert i[0] == 1 && i[1] == 0
+    bounds[3] = 0.0
+    assert c_voronoi_cells([], bounds, mut offsets, mut vertices, mut i) == ERR_BOUNDS
+    bounds[3] = std.f64.NAN
+    assert c_voronoi_cells([], bounds, mut offsets, mut vertices, mut i) == ERR_NOT_FINITE
+    assert i[0] == 3 && i[1] == 1
+    assert offsets == [99, 99]
+    for v in vertices { assert v == -1.0 }
+}

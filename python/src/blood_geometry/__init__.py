@@ -21,6 +21,7 @@ from numpy.typing import ArrayLike, NDArray
 from . import _native
 from ._native import MAX_COORD, MIN_COORD, BloodTrapError, GeometryError
 from ._boxes import BoxIndex
+from ._voronoi import voronoi_cells
 from ._mesh import BVH, ClosestPoints, RayHits, merge_vertices
 
 __version__ = "0.2.0"
@@ -46,6 +47,7 @@ __all__ = [
     "orient2d",
     "signed_area",
     "triangulate_polygon",
+    "voronoi_cells",
 ]
 
 Duplicates = Literal["merge", "raise"]
