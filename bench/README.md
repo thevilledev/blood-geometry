@@ -1,54 +1,87 @@
-# Benchmarks
+# Reproduce the benchmarks
 
-See the [single-worker results](../docs/bench.md) for the comparison tables.
-The [spatial comparison](https://github.com/thevilledev/blood-geometry/commit/8c2148de5a825772cfbf1514e9281d9cd9f955c5)
-used Blood 0.0.25 and the default release target on macOS 27.3.1 arm64. From
-the root of the current checkout with the [development environment](../docs/development.md#set-up) active, run
+[Results](../docs/bench.md) use the default release target with Blood
+0.0.25. Build [this revision](https://github.com/thevilledev/blood-geometry/commit/765db31ac75f81050adf1c52513fb899d82f46c7)
+and the previous main in separate checkouts. From the repository root
+with the [development environment](../docs/development.md#set-up) active, run
 
 ```sh
-make deps
-make lib
-uv pip install numpy scipy shapely pyproj
+make deps lib
+git worktree add --detach ../geo-base a792276
+make -C ../geo-base deps lib
+uv pip install numpy scipy shapely pyproj trimesh rtree embreex triangle
 export PYTHONPATH=python/src
-python bench/compare.py --repeat 9 --broadcast-only --json build/broadcast_numpy.json
-python bench/compare.py --repeat 9 --shared-only --json build/shared_numpy.json
-python bench/compare.py --repeat 9 --json build/frameworks.json
+python bench/kernels.py --baseline ../geo-base --repeat 9 --json build/kernels.json
+python bench/propagation.py --baseline ../geo-base --repeat 9 --threads 1 8 --json build/orbit_grid_releases.json
+python bench/compare.py --orbit-only --size 10000 --repeat 9 --json build/orbit_sparse.json
+python bench/compare.py --broadcast-only --repeat 9 --json build/broadcast_numpy.json
+python bench/compare.py --shared-only --repeat 9 --json build/shared_numpy.json
+sh bench/pyo3/build.sh
+PYTHONPATH=python/src:build python bench/compare.py --pyo3 --repeat 9 --json build/frameworks.json
 ```
 
-[compare.py](compare.py) sets Blood and BLAS worker limits before imports.
-It warms each method, compares full outputs, then rotates call order. The reported
-framework comparisons include output allocation. Each JSON records samples, versions, tolerances
-and maximum absolute errors. IDs, masks and NaN positions must match.
-The [optional PyO3 comparison](compare.json) uses the same native export as
-ctypes. Build it with `sh bench/pyo3/build.sh`, add `build` to `PYTHONPATH`
-and pass `--pyo3` to the full run.
+The last comparison includes an optional Rust adapter. To skip it, omit
+the Cargo build and run the final command without `--pyo3`. Both bindings
+call the same projection kernel on preallocated arrays. This diagnostic
+isolates call overhead. The public framework comparisons include allocation.
 
-## Orbits and frames
+## Small batches
 
-Use the [orbital comparison revision](https://github.com/thevilledev/blood-geometry/commit/650141f2acdf839aa1f8ea1fff8ef851687b9a70)
-with the same release settings. Build the previous Geometry main separately.
+On these [projection calls](frameworks.json), the ctypes adapter took
+184.64 ms for one million points in batches of 16, down from
+[273.29 ms](compare.json) in an earlier run. The PyO3 adapter took
+64.02 ms. One large call took 44.40 and 44.45 ms respectively. For
+100,000 quadrilaterals, packing a NumPy stack took 0.23 ms compared
+with 40.73 ms for a list of exterior and hole pairs.
 
-```sh
-git worktree add --detach ../geo-orbit-base d9cd5dc
-make -C ../geo-orbit-base deps lib
-python bench/propagation.py --baseline ../geo-orbit-base --repeat 9 --threads 1 8 --json build/orbit_grid_releases.json
-python bench/compare.py --orbit-only --repeat 9 --json build/orbit_grid_frameworks.json
-```
+Orientation improved from 23.21 to 6.67 microseconds for [1,000 triples](kernels.json).
+The approximate NumPy expression took 6.58 microseconds. The difference
+at that size is small relative to the spread of the samples.
 
-[Framework samples](orbit_grid_frameworks.json) cover one million times
-over 5,400 seconds. Fresh calls use new array views over identical data,
-so Geometry includes factor preparation. Repeated calls use the same
-time or angle array. SciPy either solves with DOP853 at those times or
-evaluates a previously integrated dense solution. NumPy either computes
-sines and cosines or reuses them. Every method produces a new contiguous
-array of six components per state.
+## Reading the results
 
-[Release comparisons](orbit_grid_releases.json) verify every default
-propagation and rotation call against the previous main by comparing the
-float64 bits. Both builds rotate identical baseline states. Opt-in dense
-sampling uses a separate 1e-9 absolute tolerance per component.
+[compare.py](compare.py) sets Blood and BLAS limits to one before imports.
+It warms each method, compares complete outputs, then rotates call order.
+IDs, masks and NaN positions must match. Floating tolerances, versions,
+maximum errors and every timing are in the JSON files.
 
-## Geometry revisions
+[kernels.py](kernels.py) reuses the full suite's seeded datasets. It times
+the previous release in a separate process and alternates the current build
+and competing method. Before timing, it checks the previous release's exact
+signs, ordered triangle indices and all ray fields byte for byte. It checks
+NumPy signs on these inputs, and checks triangle counts and area because
+either diagonal can be valid. The build check uses 512 rays. The first-hit
+test uses 100,000. The [samples](kernels.json) include actual mesh sizes
+and disagreements with Embree on hit masks and face IDs. Embree uses its
+own execution settings through trimesh.
+
+[Propagation](propagation.py) checks every call against the previous
+release. Frame rotation and `dense=False` must match bitwise. The default
+has absolute limits of 1e-9 km and 1e-12 km/s on this trajectory.
+The SciPy comparison uses DOP853 with relative tolerance 1e-12 and
+absolute tolerance 1e-13. A fresh call includes setup. Reuse keeps
+SciPy's interpolant, NumPy's rotation factors or the exact solver's
+Kepler terms. The default dense path rebuilds each local expansion.
+All calls produce contiguous arrays of six components per state.
+
+## Kernel choices
+
+- [LLVM's vectorization guide](https://llvm.org/docs/Vectorizers.html)
+  describes combining independent operations. Explicit pairs keep
+  two determinants together. Uncertain signs use the existing
+  [adaptive predicate](https://www.cs.cmu.edu/~quake/robust.html).
+- Triangulation groups four levels of the Hilbert walk in one lookup,
+  reuses point-location tests and defers constraint storage until the
+  initial mesh is built. Exact rectangular ties skip an expansion.
+- [Embree's traversal design](https://embree.github.io/papers/2014-Siggraph-Embree.pdf)
+  motivates testing sibling boxes together. The
+  [watertight intersection test](https://jcgt.org/published/0002/01/05/)
+  keeps double precision and shared-edge handling.
+- [Taylor methods in astrodynamics](https://arxiv.org/abs/2105.00800)
+  motivate reusing local coefficients across dense samples. See the
+  [numerical guards](../docs/orbits.md#dense-sampling).
+
+## Earlier spatial revisions
 
 Build the original and preceding releases in separate checkouts. The
 [runner](spatial_batches.py) uses a fresh process per build and worker

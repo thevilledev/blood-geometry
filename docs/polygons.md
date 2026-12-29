@@ -38,6 +38,11 @@ Represent each parcel as an `(exterior, holes)` pair. Use an empty list of
 holes for a parcel without holes. Separate parcels can touch, overlap or have
 identical outlines.
 
+For equal-length exteriors without holes, pass a NumPy array of shape
+`(parcel_count, vertex_count, 2)` directly to `spatial_join` or
+`PolygonIndex`. This builds the offsets in one pass. The index keeps
+a private snapshot even if you later change the input.
+
 ```python
 east = np.array([[60, 0], [120, 0], [60, 60]])
 garden = np.array([[10, 10], [50, 10], [50, 50], [10, 50]])

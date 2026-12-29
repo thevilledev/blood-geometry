@@ -225,7 +225,10 @@ Use linear or Hermite interpolation, fit a natural cubic spline or find a bracke
 
 ## Propagate two-body states
 
-Use `propagate_two_body(state, elapsed, mu)` with a vector of time offsets to sample an orbit. [API and array layouts](docs/orbits.md)
+Use `propagate_two_body(state, elapsed, mu)` with a vector of time offsets.
+The default can use short Taylor expansions on dense grids. Pass
+`dense=False` for the previous bitwise results from independent solves.
+See [sampling modes and array layouts](docs/orbits.md#dense-sampling).
 
 ## Measure visibility and coverage
 

@@ -1,6 +1,8 @@
 # Polygon overlay and repeated joins
 
 Supply a sequence of (shell, holes) pairs, as for [spatial joins](polygons.md).
+For equal-length exteriors without holes you can also supply a NumPy
+array of shape `(polygon_count, vertex_count, 2)`.
 Use projected coordinates, simple rings and disjoint holes strictly
 inside their shell. Repeated closing vertices are optional.
 
