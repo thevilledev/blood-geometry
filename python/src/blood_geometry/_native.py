@@ -29,6 +29,7 @@ ERR_TOO_MANY = -7
 ERR_BAD_BVH = -8
 ERR_BAD_BOX = -9
 ERR_BOUNDS = -10
+ERR_BAD_POLYGON = -11
 
 #: The exact predicates accept zero and magnitudes in this closed range.
 MIN_COORD = 1e-60
@@ -119,6 +120,16 @@ def call(name: str, *args) -> tuple[int, np.ndarray]:
         text = message.decode("utf-8", "replace") if message else "no trap message"
         raise BloodTrapError(f"{name} trapped: {text}")
     return code, info
+
+
+def match_offsets(counts: np.ndarray) -> np.ndarray:
+    offsets = np.empty(len(counts) + 1, dtype=np.uint64)
+    offsets[0] = 0
+    np.cumsum(counts, out=offsets[1:])
+    # NumPy's unsigned cumsum wraps silently. The byte size must also fit in np.intp.
+    if np.any(offsets[1:] < offsets[:-1]) or int(offsets[-1]) > np.iinfo(np.intp).max // offsets.itemsize:
+        raise OverflowError("too many matches for one array")
+    return offsets
 
 
 def as_f64(value, name: str) -> np.ndarray:

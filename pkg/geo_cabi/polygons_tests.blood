@@ -1,0 +1,53 @@
+namespace geo_cabi
+
+test "polygon and join preserve shell and hole boundaries with no writes beyond each output" {
+    let i = info()
+    let vertices: Vec<f64> = [
+        0.0, 0.0, 6.0, 0.0, 6.0, 6.0, 0.0, 6.0,
+        1.0, 1.0, 3.0, 1.0, 3.0, 3.0, 1.0, 3.0,
+        6.0, 0.0, 9.0, 0.0, 6.0, 6.0,
+    ]
+    let rings: Vec<u64> = [0, 4, 8, 11]
+    let polygons: Vec<u64> = [0, 2, 3]
+    let points: Vec<f64> = [2.0, 2.0, 6.0, 2.0, 3.0, 2.0, 5.0, 2.0]
+    let labels: Vec<i8> = Vec.filled(5, -1)
+    assert c_locate_polygon(vertices[0..16], rings[0..3], points, mut labels, mut i) == OK
+    assert i[0] == 4 && labels == [0, 1, 1, 2, -1]
+    let counts: Vec<u64> = Vec.filled(5, 99)
+    assert c_spatial_join_count(vertices, rings, polygons, points, mut counts, mut i) == OK
+    assert i[0] == 4 && counts == [0, 2, 1, 1, 99]
+    let ids: Vec<u64> = Vec.filled(5, 99)
+    let offsets: Vec<u64> = [0, 0, 2, 3, 4]
+    assert c_spatial_join_fill(vertices, rings, polygons, points, offsets, mut ids, mut labels, mut i) == OK
+    assert i[0] == 4 && ids == [0, 1, 0, 0, 99] && labels == [1, 1, 1, 2, -1]
+}
+
+test "malformed polygons and bad join offsets leave outputs untouched" {
+    let i = info()
+    let tri: Vec<f64> = [0.0, 0.0, 3.0, 0.0, 0.0, 3.0]
+    let points: Vec<f64> = [1.0, 1.0, 0.0, 0.0]
+    let rings: Vec<u64> = [0, 3]
+    let polygons: Vec<u64> = [0, 1]
+    let offsets: Vec<u64> = [0, 1, 2]
+    let labels: Vec<i8> = [-1, -2]
+    let ids: Vec<u64> = [88, 99]
+    assert c_locate_polygon(tri, rings, points, mut labels, mut i[0..1]) == ERR_SHAPE
+    assert c_locate_polygon(tri[0..5], rings, points, mut labels, mut i) == ERR_SHAPE
+    assert c_locate_polygon(tri, rings, points, mut labels[0..1], mut i) == ERR_OUTPUT && i[0] == 2
+    assert c_locate_polygon(tri, [0, std.u64.MAX], points, mut labels, mut i) == ERR_BAD_POLYGON
+    assert c_spatial_join_count(tri, rings, [0, 2], points, mut ids, mut i) == ERR_BAD_POLYGON
+    assert c_spatial_join_count(tri, rings, polygons, points, mut ids[0..1], mut i) == ERR_OUTPUT
+    assert c_spatial_join_fill(tri, rings, polygons, points, offsets, mut ids[0..1], mut labels, mut i) == ERR_OUTPUT
+    assert c_spatial_join_fill(tri, rings, polygons, points, offsets, mut ids, mut labels[0..1], mut i) == ERR_OUTPUT
+    assert i[0] == 2
+    assert c_spatial_join_fill(tri, [0, 2], polygons, points, offsets, mut ids, mut labels, mut i) == ERR_BAD_POLYGON
+    assert c_spatial_join_fill(tri, rings, polygons, points, [], mut ids, mut labels, mut i) == ERR_SHAPE
+    assert c_spatial_join_fill(tri, rings, polygons, points, [0, 1, 1], mut ids, mut labels, mut i) == ERR_SHAPE
+    points[3] = 1e-70
+    assert c_spatial_join_fill(tri, rings, polygons, points, offsets, mut ids, mut labels, mut i) == ERR_RANGE
+    assert i[0] == 3 && i[1] == 1
+    tri[2] = std.f64.NAN
+    assert c_spatial_join_count(tri, rings, polygons, points, mut ids, mut i) == ERR_NOT_FINITE
+    assert i[0] == 2 && i[1] == 0
+    assert ids == [88, 99] && labels == [-1, -2]
+}

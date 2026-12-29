@@ -27,16 +27,6 @@ def _check(export, code, info, name, rectangles):
     raise _native.unexpected(export, code)
 
 
-def _offsets(counts: NDArray[np.uint64]) -> NDArray[np.uint64]:
-    offsets = np.empty(len(counts) + 1, dtype=np.uint64)
-    offsets[0] = 0
-    np.cumsum(counts, out=offsets[1:])
-    # NumPy's unsigned cumsum wraps silently. The byte size must also fit in np.intp.
-    if np.any(offsets[1:] < offsets[:-1]) or int(offsets[-1]) > np.iinfo(np.intp).max // offsets.itemsize:
-        raise OverflowError("too many BoxIndex matches for one array")
-    return offsets
-
-
 class BoxIndex:
     """A packed R-tree over closed, axis-aligned rectangles in projected x, y coordinates.
 
@@ -133,7 +123,7 @@ class BoxIndex:
         batch returns offsets ``[0]`` and no IDs.
         """
         rows = _rectangles(queries, "queries")
-        offsets = _offsets(self._count(rows))
+        offsets = _native.match_offsets(self._count(rows))
         ids = np.empty(int(offsets[-1]), dtype=np.uint64)
         if len(ids):
             code, info = _native.call("geo_box_fill", self._size, self._boxes, self._links, rows, offsets, ids)
