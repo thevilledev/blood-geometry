@@ -257,3 +257,24 @@ def test_automatic_sampling_rechecks_unsampled_times_and_preserves_errors():
     times[123] = np.nan
     with pytest.raises(ValueError, match=f"flat index {123*8+6}$"):
         bg.propagate_two_body(state, times, 1.)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_wide_arc_sampling_matches_independent_states(reverse):
+    rv = np.array([7000., -550., 1100., .5, 7.7, 1.2])
+    mu = 398600.4418
+    t = np.linspace(0, 5400, 10000)
+    if reverse:
+        t = -t[::-1]
+    ref = bg.propagate_two_body(rv, t, mu, dense=False)
+    actual = bg.propagate_two_body(rv, t.view(), mu)
+    radius = np.linalg.norm(rv[:3])
+    units = np.repeat([radius, np.sqrt(mu/radius)], 3)
+    assert np.max(np.abs(actual - ref)/units) < 5e-14
+    assert actual[t == 0].tobytes() == rv.tobytes()
+    # An outlier outside the sampled windows must still trigger a retry.
+    t[3999] = 3e6
+    mixed = bg.propagate_two_body(rv, t.view(), mu)
+    exact = bg.propagate_two_body(rv, t.view(), mu, dense=False)
+    assert np.max(np.abs(mixed - exact)/units) < 5e-14
+    assert mixed[3999].tobytes() == exact[3999].tobytes()

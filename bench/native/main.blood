@@ -1,0 +1,92 @@
+namespace timing
+
+priv fn read_values(path: str) -> Vec<f64> needs { std.sys.Fs } fails { std.sys.IoError } {
+    let b = std.sys.Fs.read(path)?
+    assert b.len()%8 == 0
+    let data: Vec<f64> = Vec.with_capacity(b.len()/8)
+    for i: u64 in 0..b.len()/8 {
+        let bits: u64 = 0
+        for j: u64 in 0..8 {
+            bits = (bits << 8) | b[8*i+7-j].to_u64()
+        }
+        data.push(std.f64.from_bits(bits))
+    }
+    data
+}
+
+priv fn check_values(x: [f64], y: [f64]) {
+    assert x.len() == y.len()
+    for i in 0..x.len() { assert x[i].to_bits() == y[i].to_bits() }
+}
+
+priv fn report(label: str, k: u64, start: u64) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let ns = std.perf.now_ns()-start
+    if k > 0 { std.sys.Stdio.write_out("$label $ns\n")? }
+}
+
+priv fn orbit() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let rv: Vec<f64> = [7000.0,-550.0,1100.0,0.5,7.7,1.2]
+    let times = read_values("times")?
+    let expected = read_values("states")?
+    let exact = read_values("exact")?
+    let out: Vec<f64> = Vec.filled(6*times.len(),0.0)
+    for k: u64 in 0..10 {
+        let start = std.perf.now_ns()
+        let .Some(plan) = incantation.orbit.prepare(rv,398600.4418) else { assert false; return }
+        assert plan.dense_candidate(times)
+        // Match the binding's chunk boundaries, including the tail.
+        let i: u64 = 0
+        while i < times.len() {
+            let end = std.num.min(i+2048,times.len())
+            while i < end {
+                let rows = plan.dense_prefix(times[i..end],mut out[6*i..6*end])
+                if rows == 0 {
+                    let stop = std.num.min(i+32,end)
+                    while i < stop {
+                        assert plan.at(times[i],mut out[6*i..6*i+6])
+                        i += 1
+                    }
+                } else {
+                    i += rows
+                }
+            }
+        }
+        report("sparse",k,start)?
+        check_values(out,expected)
+        let independent = std.perf.now_ns()
+        let .Some(p) = incantation.orbit.prepare(rv,398600.4418) else { assert false; return }
+        for j in 0..times.len() { assert p.at(times[j],mut out[6*j..6*j+6]) }
+        report("exact",k,independent)?
+        check_values(out,exact)
+    }
+}
+
+priv fn ray(label: str) needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    let v = read_values("$label-verts")?
+    let raw = read_values("$label-faces")?
+    let o = read_values("origins")?
+    let d = read_values("dirs")?
+    let expected = read_values("$label-expected")?
+    let f: Vec<u32> = Vec.with_capacity(raw.len())
+    for i in 0..raw.len() { f.push(raw[i].to_u32()) }
+    let n = f.len()/3
+    let cap = incantation.bvh.bvh_max_nodes(n)
+    let boxes: Vec<f64> = Vec.filled(6*cap,0.0)
+    let links: Vec<u32> = Vec.filled(2*cap,0)
+    let order: Vec<u32> = Vec.filled(n,0)
+    let nodes = incantation.bvh.bvh_build(v,f,mut boxes,mut links,mut order)
+    let out: Vec<f64> = Vec.filled(expected.len(),0.0)
+    for k: u64 in 0..10 {
+        let start = std.perf.now_ns()
+        incantation.bvh.bvh_ray_cast_batch(v,f,boxes[0..6*nodes],links[0..2*nodes],order,o,d,mut out)
+        report(label,k,start)?
+        check_values(out,expected)
+    }
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError } {
+    orbit()?
+    ray("1k")?
+    ray("100k")?
+    ray("1M")?
+}

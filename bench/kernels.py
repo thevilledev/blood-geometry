@@ -109,12 +109,15 @@ def main():
     parser.add_argument("--baseline", type=Path, help="previous checkout built with make lib")
     parser.add_argument("--repeat", type=int, default=9)
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--rays-only", action="store_true", help="measure only first hits")
     parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--previous", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.worker:
         print(json.dumps([measure(case, methods, ref, n, args)
-                          for case, methods, ref in cases() for n in run.SIZES.values()]))
+                          for case, methods, ref in cases()
+                          if not args.rays_only or case == "First hit"
+                          for n in run.SIZES.values()]))
         return
     if not args.baseline or args.repeat < 1:
         parser.error("provide a baseline and positive repeat count")
@@ -133,6 +136,7 @@ def main():
                 text=True, cwd=root).strip()
             raw = subprocess.check_output([
                 sys.executable, str(Path(__file__).resolve()), "--worker", tmp,
+                *(["--rays-only"] if args.rays_only else []),
                 "--repeat", str(args.repeat), *(["--previous"] if name == "previous" else []),
             ], text=True, cwd=root, env=env)
             results.append(json.loads(raw))

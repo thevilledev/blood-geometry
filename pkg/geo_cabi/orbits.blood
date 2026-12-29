@@ -178,16 +178,8 @@ priv fn sample_rows(plan: Option<incantation.orbit.Propagator>, data: [f64], den
         }
         while i < chunk.len()/6 {
             if dense && i%32 == 0 && plan is .Some(orbit) {
-                // Shorten wide blocks to keep each expansion local. If
-                // none fits, evaluate a small group of independent rows.
-                let size = chunk.len()/6-i
-                while size >= 32 {
-                    if orbit.try_dense(data[start+i..start+i+size],mut chunk[6*i..6*(i+size)]) {
-                        break
-                    }
-                    size = size/64*32
-                }
-                if size >= 32 { i += size; continue }
+                let size = orbit.dense_prefix(data[start+i..start+chunk.len()/6],mut chunk[6*i..])
+                if size != 0 { i += size; continue }
             }
             let j = start+i
             let ok = if plan is .Some(orbit) {

@@ -40,20 +40,24 @@ pub fn c_bvh_ray_hits(
     if n > std.u64.MAX / 32 { return ERR_TOO_MANY }
     let miss = incantation.bvh.RayHit { t: std.f64.INFINITY, face: incantation.bvh.NO_FACE, w1: 0.0, w2: 0.0 }
     let hits: Vec<incantation.bvh.RayHit> = Vec.filled(n, miss)
+    let perm = incantation.bvh.ray_schedule(boxes, origins, dirs)
     provide { std.tasks.PoolTasks } {
         std.tasks.par_for_chunks_mut(mut hits, QUERY_CHUNK) { index, mut chunk =>
             let todo: Vec<u32> = Vec.with_capacity(64)
             for i: u64 in 0..chunk.len() {
-                let j = index * QUERY_CHUNK + i
+                let row = index * QUERY_CHUNK + i
+                let j = if perm.len() == 0 { row } else { perm[row].to_u64() }
                 chunk[i] = incantation.bvh.bvh_ray_cast(verts, faces, boxes, links, order,
                     ray_vector(origins, j), ray_vector(dirs, j), mut todo)
             }
         }
     }
-    // Scatter into the four caller-owned arrays in one pass. A miss never
-    // evaluates infinity times zero, even when a direction component is zero.
+    // Gather from the staging buffer to keep all four output streams
+    // sequential, even when the workers used a spatial permutation.
+    let index: Vec<u32> = Vec.filled(perm.len(), 0)
+    for k: u64 in 0..perm.len() { index[perm[k].to_u64()] = k.to_u32() }
     for i: u64 in 0..n {
-        let h = hits[i]
+        let h = hits[if perm.len() == 0 { i } else { index[i].to_u64() }]
         t[i] = h.t
         let j = 3 * i
         if h.face == incantation.bvh.NO_FACE {

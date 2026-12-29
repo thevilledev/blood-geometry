@@ -379,3 +379,27 @@ def test_random_soups_match_brute_force(points, queries, random):
     q = np.array(queries, float)
     bvh = bg.BVH(v, f)
     assert np.allclose(bvh.closest_point(q).distance, brute_closest_distance(v, f, q), rtol=1e-9, atol=1e-9)
+
+
+def test_scheduled_first_hits_match_unsorted_chunks():
+    v, f = torus(96, 64)
+    # Duplicate faces exercise the first-hit tie rule after a storage
+    # round trip and a refit. Smaller calls bypass the spatial schedule.
+    tree = bg.BVH(v, np.concatenate((f, f[:64])))
+    tree = bg.BVH.from_arrays(**tree.to_arrays()).refit(v * [1.01, .99, 1.0])
+    assert tree.node_count >= 4096
+    rng = np.random.default_rng(42)
+    origins = rng.normal(size=(10003, 3)) * 3
+    targets = tree.vertices[rng.integers(len(v), size=len(origins))]
+    directions = targets - origins
+    directions[::3] = rng.normal(size=directions[::3].shape)
+    directions[::7, 0] = -0.0
+    directions[1::17, 1] = 1e-310
+    directions[2::23] = 0.0
+    origins[3::19] = targets[3::19]
+    full = tree.ray_cast(origins, directions)
+    chunks = [tree.ray_cast(origins[i:i+997], directions[i:i+997])
+              for i in range(0, len(origins), 997)]
+    for field in ("face", "t", "position", "barycentric"):
+        expected = np.concatenate([getattr(hit, field) for hit in chunks])
+        assert getattr(full, field).tobytes() == expected.tobytes()

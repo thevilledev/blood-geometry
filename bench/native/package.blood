@@ -1,0 +1,10 @@
+Package {
+    name: "timing"
+    src: "."
+    entry: "timing.main"
+    caps: [.Stdio, .Fs]
+    deps: [
+        Dep { name: "incantation.orbit" },
+        Dep { name: "incantation.bvh" },
+    ]
+}

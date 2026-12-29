@@ -76,7 +76,8 @@ tries local Taylor expansions. Otherwise it uses the independent solver.
 
 Each block solves its middle sample independently. A seventh-degree
 Taylor expansion of position and velocity covers offsets up to 1/128 of
-the initial dynamical time, `sqrt(norm(r)**3 / mu)`. Every offset is
+the initial dynamical time, `sqrt(norm(r)**3 / mu)`. For wider blocks,
+degree 15 covers offsets up to 0.08 dynamical times. Every offset is
 checked. At the farthest offset another independent solve checks each
 component within 5 × 10⁻¹⁴ times the initial radius or characteristic
 speed, `sqrt(mu / norm(r))`. This is a local check at one sample.
