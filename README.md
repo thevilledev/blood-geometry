@@ -207,6 +207,10 @@ points. See the [point-cloud guide](docs/point-cloud.md).
 
 Apply, compose and invert 2D and 3D affine matrices, or interpolate rotations with `slerp`. [API and array layouts](docs/transforms.md)
 
+## Intersect rays with analytic surfaces
+
+Query rays against spheres, ellipsoids, boxes, capsules or planes and measure point-to-segment distances. [API and array layouts](docs/primitives.md)
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.

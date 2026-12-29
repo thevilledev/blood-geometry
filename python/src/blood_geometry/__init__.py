@@ -56,7 +56,28 @@ from ._transforms import (
     slerp,
 )
 
+from ._primitives import (
+    ray_sphere,
+    ray_ellipsoid,
+    ray_plane,
+    ray_box,
+    ray_capsule,
+    closest_segment3d,
+    segment_distance3d,
+    box_distance3d,
+    segment_intersection,
+)
+
 __all__ = [
+    "ray_sphere",
+    "ray_ellipsoid",
+    "ray_plane",
+    "ray_box",
+    "ray_capsule",
+    "closest_segment3d",
+    "segment_distance3d",
+    "box_distance3d",
+    "segment_intersection",
     "transform_points2d",
     "transform_vectors2d",
     "compose2d",
