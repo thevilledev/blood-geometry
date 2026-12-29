@@ -243,8 +243,9 @@ cross-checks and wheel builds.
 
 - **C** — `make lib` builds the shared library and generates `build/geo.h`. [C ABI](docs/c-abi.md)
 - **Blood** — Use `incantation.geometry`, `incantation.rtree`, `incantation.triangulation` and `incantation.bvh` directly. [CLI example](examples/cli)
+- **Performance** — [Million-row comparisons and binding overhead](docs/bench.md) · [Triangulation and mesh benchmarks](docs/benchmarks.md)
 - **Numerics** — `orient2d` and `incircle` return exact signs within the supported range.
-  Mesh queries use double precision. [Limits and degenerate inputs](docs/robustness.md) · [Benchmarks](docs/benchmarks.md)
+  Mesh queries use double precision. [Limits and degenerate inputs](docs/robustness.md)
 
 The [bindings](LICENSE) and Blood runtime use MIT. Incantation uses Apache-2.0.
 [Licences](licenses) · [Algorithm references](THIRD-PARTY-NOTICES.md)

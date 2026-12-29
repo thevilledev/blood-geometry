@@ -1,0 +1,13 @@
+[package]
+name = "bench_pyo3"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+path = "lib.rs"
+
+[dependencies]
+numpy = "0.30"
+pyo3 = "0.30"
