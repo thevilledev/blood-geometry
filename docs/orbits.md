@@ -43,6 +43,25 @@ the flattened logical rows `[x,y,z,vx,vy,vz,time,mu]` even when the state
 and gravitational parameter are shared. Domain errors identify the first
 failing row in input order.
 
+### Repeated times
+
+For a single state and scalar `mu`, the default binding can reuse the
+last NumPy time array's Kepler terms. A grid uses four doubles per time
+plus two for the orbit. Python retains at most 32 MiB for this operation,
+starting at 256 samples. It releases the grid when the array dies or
+another grid replaces it. Every call checks the normalized time and
+orbit parameters bitwise, then computes new positions and velocities.
+Mismatching chunks fall back to independent solves. No states are saved.
+
+C callers can prepare the same opaque buffer with
+`geo_orbit_grid_scratch(state, times, mu, grid, info)`. Pass exactly
+`2 + 4*N` doubles, unmodified and within the same build, to
+`geo_propagate_two_body_grid_scratch(state, times, mu, grid, out, info)`.
+On success both return the sample count in `info[0]`. The latter sets
+`info[1]` to 1 if it retried any chunks, otherwise 0. Discard failed
+scratch outputs. A successful grid build only guarantees the scalar
+solves succeeded. Individual states can still be out of range.
+
 ### Dense sampling
 
 For closely spaced times on a mildly eccentric ellipse, use

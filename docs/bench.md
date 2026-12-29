@@ -10,17 +10,22 @@ Times are median milliseconds over nine calls on an Apple M1 Pro.
 
 ## Orbits and frames
 
-| Workload | Geometry | Reference | Fastest | vs Geometry [f59e992](https://github.com/thevilledev/blood-geometry/commit/f59e992c572dba544de7fb781177666081515941) |
-|---|---:|---|---:|---:|
-| Two-body, `dense=True` | **3.654** | SciPy 43.19 | Geometry 11.82× | 357.13× |
-| Two-body, default | 1127.57 | SciPy **43.19** | SciPy 26.11× | 1.13× |
-| Inertial to fixed | **3.358** | NumPy 24.20 | Geometry 7.21× | 7.10× |
+| Workload | Grid | Geometry | Reference | Fastest |
+|---|---|---:|---:|---|
+| Two-body, default | Fresh | 1,001.39 | SciPy **43.25** | SciPy 23.16× |
+| Two-body, default | Reused | **21.09** | SciPy solution 93.23 | Geometry 4.42× |
+| Inertial to fixed | Fresh | **3.380** | NumPy 23.663 | Geometry 7.00× |
+| Inertial to fixed | Reused | **1.756** | NumPy factors 19.371 | Geometry 11.03× |
 
-[Framework timings](../bench/orbit_frameworks.json) use one orbit sampled over
-5,400 seconds. [Dense sampling](orbits.md#dense-sampling) differed from the
-original by at most 7.3e-11 km and 6.8e-14 km/s.
-Default propagation and rotation matched every byte in the separate
-[release comparison](../bench/orbit_releases.json).
+[Fresh calls](../bench/orbit_grid_frameworks.json) include setup. Reuse
+keeps Kepler terms or rotation factors, SciPy's interpolant or NumPy's
+sines and cosines. All calls produce new states. Repeated propagation
+also beats SciPy's faster fresh solve by **2.05×**. Including setup, that
+advantage starts around call 45 on this 5,400-second trajectory.
+
+Default results [matched every bit of the previous release](../bench/orbit_grid_releases.json)
+with one and eight workers. Opt-in [dense sampling](orbits.md#dense-sampling)
+took 3.652 ms with up to 7.3e-11 km and 6.8e-14 km/s error on this input.
 
 ## Per-row transforms and ray–plane intersections
 

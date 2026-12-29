@@ -12,23 +12,25 @@ class Grid:
         self._entry = None
         self._lock = Lock()
 
-    def lookup(self, source, width):
+    def lookup(self, source, width, extra=0):
         # The owner and length select a candidate. The native kernel checks
         # input bits before accepting the result, including after mutation.
         with self._lock:
             entry = self._entry
-        if entry is not None and entry[0]() is source and entry[1].size == source.size * width:
-            return entry[1]
+        if entry is not None and entry[0]() is source:
+            if entry[1].size == source.size * width + extra:
+                return entry[1]
         return None
 
-    def get(self, source, width, prepare, *args):
-        if not 256 <= source.size <= (32 << 20) // (8 * width):
+    def get(self, source, width, prepare, *args, extra=0):
+        count = source.size * width + extra
+        if source.size < 256 or count * 8 > 32 << 20:
             return None
-        grid = self.lookup(source, width)
+        grid = self.lookup(source, width, extra)
         if grid is not None:
             return grid
         try:
-            factors = np.empty(source.size * width, dtype=np.float64)
+            factors = np.empty(count, dtype=np.float64)
         except MemoryError:
             return None
         # Both preparation and application release the GIL. Each call

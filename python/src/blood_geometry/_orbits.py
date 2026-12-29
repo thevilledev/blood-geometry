@@ -8,6 +8,7 @@ from ._batch import check_result, evaluate
 from ._grid import Grid
 
 _angles = Grid()
+_epochs = Grid()
 
 
 def elements_to_state(elements: ArrayLike, mu: ArrayLike) -> NDArray[np.float64]:
@@ -41,13 +42,21 @@ def propagate_two_body(
         symbol = "geo_propagate_two_body_series"
         if dense and hasattr(_native.lib, "geo_propagate_two_body_dense_scratch"):
             symbol = "geo_propagate_two_body_dense_scratch"
-        code, info = _native.call(
-            symbol,
+        args = (
             np.require(state, dtype=np.float64, requirements=["C", "A"]),
             np.require(elapsed, dtype=np.float64, requirements=["C", "A"]),
             float(mu),
-            out,
         )
+        grid = None
+        if (not dense and hasattr(_native.lib, "geo_orbit_grid_scratch")
+                and hasattr(_native.lib, "geo_propagate_two_body_grid_scratch")):
+            grid = _epochs.get(elapsed, 4, "geo_orbit_grid_scratch", *args, extra=2)
+        if grid is None:
+            code, info = _native.call(symbol, *args, out)
+        else:
+            code, info = _native.call("geo_propagate_two_body_grid_scratch", *args, grid, out)
+            if info[1]:
+                _epochs.invalidate(grid)
         check_result("geo_propagate_two_body", code, info)
         return out
     return evaluate("geo_propagate_two_body", (6,), (state, (6,)), (elapsed, ()), (mu, ()))

@@ -21,7 +21,7 @@ pub fn c_state_to_elements(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 
 pub fn c_propagate_two_body(rows: [f64], mut out: [f64], mut info: [u64]) -> i32 {
     if rows.len() % 8 != 0 { return ERR_SHAPE }
     provide { std.tasks.PoolTasks } {
-        propagate_rows(rows, [], 0.0, false, mut out, mut info)
+        propagate_rows(rows, [], 0.0, false, [], mut out, mut info)
     }
 }
 
@@ -31,7 +31,7 @@ pub fn c_propagate_two_body_series(state: [f64], times: [f64], mu: f64,
         mut out: [f64], mut info: [u64]) -> i32 {
     if state.len() != 6 { return ERR_SHAPE }
     provide { std.tasks.PoolTasks } {
-        propagate_rows(times, state, mu, false, mut out, mut info)
+        propagate_rows(times, state, mu, false, [], mut out, mut info)
     }
 }
 
@@ -42,20 +42,64 @@ pub fn c_propagate_two_body_dense_scratch(state: [f64], times: [f64], mu: f64,
         mut out: [f64], mut info: [u64]) -> i32 {
     if state.len() != 6 { return ERR_SHAPE }
     provide { std.tasks.PoolTasks } {
-        propagate_rows(times, state, mu, true, mut out, mut info)
+        propagate_rows(times, state, mu, true, [], mut out, mut info)
     }
 }
 
-priv fn propagate_rows(data: [f64], state: [f64], mu: f64, dense: bool,
-        mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
-    if info.len() < INFO_LEN { return ERR_SHAPE }
-    let shared = state.len() == 6
-    let n = if shared { data.len() } else { data.len()/8 }
+/// Prepare a shared orbit key and four doubles per elapsed time.
+/// Discard the buffer on failure.
+@export("geo_orbit_grid_scratch")
+pub fn c_orbit_grid_scratch(state: [f64], times: [f64], mu: f64,
+        mut grid: [f64], mut info: [u64]) -> i32 {
+    if info.len() < INFO_LEN || state.len() != 6 { return ERR_SHAPE }
+    let n = times.len()
     if n > std.u64.MAX/48 { return ERR_TOO_MANY }
-    info[0] = 6*n
-    if out.len() < 6*n { return ERR_OUTPUT }
-    if n == 0 { return OK }
+    info[0] = 2+4*n
+    if grid.len() < info[0] { return ERR_OUTPUT }
+    if n == 0 {
+        grid[0] = 0.0
+        grid[1] = 0.0
+        info[0] = 0
+        return OK
+    }
+    let status = check_orbit_rows(times,state,mu,mut info)
+    if status != OK { return status }
+    let .Some(plan) = incantation.orbit.prepare(state,mu) else { info[0] = 0; return ERR_RANGE }
+    let key = plan.phase_key()
+    grid[0] = key[0]
+    grid[1] = key[1]
+    let failed = std.sync.Atomic.new(false)
+    provide { std.tasks.PoolTasks } {
+        std.tasks.par_for_chunks_mut(mut grid[2..2+4*n],4*QUERY_CHUNK) { index, mut chunk =>
+            let start = QUERY_CHUNK*index
+            if !plan.prepare_phases(times[start..start+chunk.len()/4],mut chunk) {
+                failed.store(true,.Relaxed)
+            }
+        }
+    }
+    if std.sync.Atomic.into_inner(move failed) {
+        let row: [f64; 4] = [0.0; 4]
+        for i: u64 in 0..n {
+            if !plan.prepare_phases(times[i..i+1],mut row) { info[0] = i; return ERR_RANGE }
+        }
+    }
+    info[0] = n
+    OK
+}
 
+/// Reuse an unmodified grid from geo_orbit_grid_scratch. Recompute
+/// mismatched chunks independently. Discard the destination on failure.
+@export("geo_propagate_two_body_grid_scratch")
+pub fn c_propagate_two_body_grid_scratch(state: [f64], times: [f64], mu: f64,
+        grid: [f64], mut out: [f64], mut info: [u64]) -> i32 {
+    if state.len() != 6 || grid.len()%4 != 2 || grid.len()/4 != times.len() { return ERR_SHAPE }
+    provide { std.tasks.PoolTasks } {
+        propagate_rows(times, state, mu, false, grid, mut out, mut info)
+    }
+}
+
+priv fn check_orbit_rows(data: [f64], state: [f64], mu: f64, mut info: [u64]) -> i32 {
+    let shared = state.len() == 6
     // Preserve the packed API's first nonfinite position, even for a
     // broadcast state. The first time precedes mu in row zero.
     if shared {
@@ -71,28 +115,55 @@ priv fn propagate_rows(data: [f64], state: [f64], mu: f64, dense: bool,
             return ERR_NOT_FINITE
         }
     }
+    OK
+}
+
+priv fn propagate_rows(data: [f64], state: [f64], mu: f64, dense: bool, grid: [f64],
+        mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
+    if info.len() < INFO_LEN { return ERR_SHAPE }
+    let shared = state.len() == 6
+    let n = if shared { data.len() } else { data.len()/8 }
+    if n > std.u64.MAX/48 { return ERR_TOO_MANY }
+    info[0] = 6*n
+    if out.len() < 6*n { return ERR_OUTPUT }
+    if n == 0 {
+        if grid.len() != 0 { info[1] = 0 }
+        return OK
+    }
+
+    let status = check_orbit_rows(data,state,mu,mut info)
+    if status != OK { return status }
     let plan: Option<incantation.orbit.Propagator> = if shared { incantation.orbit.prepare(state,mu) } else { .None }
     if shared && plan is .None { info[0] = 0; return ERR_RANGE }
 
-    if dense {
-        return sample_rows(plan,data,true,mut out[0..6*n],mut info)
+    if dense || grid.len() != 0 {
+        return sample_rows(plan,data,dense,grid,mut out[0..6*n],mut info)
     }
     let staged: Vec<f64> = Vec.filled(6*n,0.0)
-    let status = sample_rows(plan,data,false,mut staged,mut info)
+    let status = sample_rows(plan,data,false,[],mut staged,mut info)
     if status != OK { return status }
     for i: u64 in 0..staged.len() { out[i] = staged[i] }
     OK
 }
 
-priv fn sample_rows(plan: Option<incantation.orbit.Propagator>, data: [f64], dense: bool,
+priv fn sample_rows(plan: Option<incantation.orbit.Propagator>, data: [f64], dense: bool, grid: [f64],
         mut dest: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
     let n = dest.len()/6
     // A nonfinite marker is unambiguous because successful states are finite.
     let failed = std.sync.Atomic.new(false)
-    let count: u64 = if dense { 2048 } else { QUERY_CHUNK }
+    let retry = std.sync.Atomic.new(false)
+    let count: u64 = if dense || grid.len() != 0 { 2048 } else { QUERY_CHUNK }
     std.tasks.par_for_chunks_mut(mut dest, 6*count) { index, mut chunk =>
         let start = index*count
         let i: u64 = 0
+        if grid.len() != 0 && plan is .Some(orbit) {
+            let end = start+chunk.len()/6
+            if orbit.try_phases(grid[0..2],data[start..end],grid[2+4*start..2+4*end],mut chunk) {
+                i = chunk.len()/6
+            } else {
+                retry.store(true,.Relaxed)
+            }
+        }
         while i < chunk.len()/6 {
             if dense && i%32 == 0 && plan is .Some(orbit) {
                 // Shorten wide blocks to keep each expansion local. If
@@ -121,6 +192,8 @@ priv fn sample_rows(plan: Option<incantation.orbit.Propagator>, data: [f64], den
             i += 1
         }
     }
+    let fallback = std.sync.Atomic.into_inner(move retry)
+    if grid.len() != 0 { info[1] = if fallback { 1 } else { 0 } }
     if std.sync.Atomic.into_inner(move failed) {
         for i: u64 in 0..n {
             if dest[6*i].is_nan() { info[0] = i; return ERR_RANGE }

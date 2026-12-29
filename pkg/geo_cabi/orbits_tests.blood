@@ -73,3 +73,48 @@ test "dense scratch checks capacity, time order and the tail" {
     assert info[0] == 2050
     assert c_propagate_two_body_dense_scratch(state,[],0.0,mut out,mut info) == OK
 }
+
+test "phase grids retry changed chunks and preserve first error positions" {
+    let n: u64 = 4099
+    let rv: Vec<f64> = [1.0,0.0,0.0,0.0,1.05,0.0]
+    let t: Vec<f64> = Vec.filled(n,0.0)
+    for i: u64 in 0..n { t[i] = i.to_f64()/512.0-4.0 }
+    let grid: Vec<f64> = Vec.filled(4*n+3,17.0)
+    let out: Vec<f64> = Vec.filled(6*n+1,-9.0)
+    let ref: Vec<f64> = Vec.filled(6*n,0.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_orbit_grid_scratch(rv,t,1.0,mut grid[0..4*n],mut info) == ERR_OUTPUT
+    assert info[0] == 4*n+2 && grid[0] == 17.0
+    assert c_orbit_grid_scratch(rv,t,1.0,mut grid,mut info) == OK
+    assert grid[4*n+2] == 17.0 && info[0] == n
+    assert c_propagate_two_body_grid_scratch(rv,t,1.0,grid,mut out,mut info) == ERR_SHAPE
+    let g = grid[0..4*n+2]
+    for k: u64 in 0..3 {
+        if k == 1 { t[n-1] = -0.02 }
+        if k == 2 { rv[4] = 1.5 }
+        assert c_propagate_two_body_grid_scratch(rv,t,1.0,g,mut out,mut info) == OK
+        assert info[0] == n && info[1] == (if k == 0 { 0u64 } else { 1u64 })
+        assert out[6*n] == -9.0
+        assert c_propagate_two_body_series(rv,t,1.0,mut ref,mut info) == OK
+        for i: u64 in 0..6*n { assert out[i].to_bits() == ref[i].to_bits() }
+    }
+    t[309] = std.f64.NAN
+    assert c_propagate_two_body_grid_scratch(rv,t,-1.0,g,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 309*8+6
+    assert c_orbit_grid_scratch(rv,t,-1.0,mut grid,mut info) == ERR_NOT_FINITE
+    assert info[0] == 309*8+6
+}
+
+test "phase grids handle empty series and failed solves" {
+    let rv: Vec<f64> = [1.0,0.0,0.0,0.0,2.0,0.0]
+    let t: Vec<f64> = [1.0,1e308]
+    let grid: Vec<f64> = Vec.filled(10,-1.0)
+    let out: Vec<f64> = Vec.filled(12,0.0)
+    let info: Vec<u64> = Vec.filled(8,9)
+    assert c_orbit_grid_scratch(rv,[],4.0,mut grid,mut info) == OK
+    assert info[0] == 0 && grid[0] == 0.0 && grid[1] == 0.0
+    assert c_propagate_two_body_grid_scratch(rv,[],4.0,grid[0..2],mut out,mut info) == OK
+    assert info[0] == 0 && info[1] == 0
+    assert c_orbit_grid_scratch(rv,t,4.0,mut grid,mut info) == ERR_RANGE
+    assert info[0] == 1
+}
