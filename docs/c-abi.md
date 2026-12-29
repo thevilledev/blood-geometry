@@ -110,6 +110,8 @@ sent to another process as it is:
   `order[start .. start + n]`.
 - `order`: a permutation of the triangle indices.
 
+See [triangle connectivity and rendering normals](mesh.md#c-buffers) for separate shading buffers.
+
 Node 0 is the root. Queries check only that the array lengths fit, and trap rather than read
 out of bounds if the contents are damaged; run `geo_bvh_check` once on arrays from an
 untrusted source.

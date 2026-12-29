@@ -87,6 +87,10 @@ print(hits.hit.tolist())            # [True, False]
 print(hits.position[hits.hit])      # [[0.25 0.25 0.  ]]
 ```
 
+For picking, inspect [mesh topology and shading normals](docs/mesh.md).
+The [roof example](examples/pick_mesh.py) uses the hit weights to interpolate
+a surface normal at the selected point.
+
 Use `mesh.closest_point(origins)` to find the nearest surface points.
 For a closed mesh with consistent winding, `mesh.signed_distance(origins)`
 returns negative distances inside. [Explore mesh queries](examples/notebooks/03_mesh_queries.ipynb).

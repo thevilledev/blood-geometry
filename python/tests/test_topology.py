@@ -120,3 +120,8 @@ def test_bad_mesh_inputs(operation):
         bad[2, 1] = value
         with pytest.raises(ValueError, match=r"vertices\[2, 1\]"):
             operation(bad, FACES)
+
+
+def test_reversed_face_copies_cancel_even_with_different_first_corners():
+    vertices = [[8, 4, 5], [3, 1, 9], [7, 6, 4]]
+    np.testing.assert_array_equal(bg.vertex_normals(vertices, [[0, 1, 2], [2, 1, 0]]), np.zeros((3, 3)))

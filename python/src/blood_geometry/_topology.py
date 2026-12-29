@@ -10,6 +10,8 @@ from numpy.typing import ArrayLike, NDArray
 from . import _native
 from ._mesh import _raise_for_numbers
 
+_ERR_BAD_TOPOLOGY = -14
+
 
 @dataclass(frozen=True)
 class MeshTopology:
@@ -70,7 +72,7 @@ def _inputs(vertices, faces):
 def _call(export, verts, tris, *outputs):
     code, info = _native.call(export, verts, tris, *outputs)
     _raise_for_numbers(code, info, verts, "vertices")
-    if code == _native.ERR_BAD_TOPOLOGY:
+    if code == _ERR_BAD_TOPOLOGY:
         raise ValueError("each triangle must have three distinct vertex indices")
     if code == _native.ERR_TOO_MANY:
         raise ValueError("the mesh has too many vertices or faces")
