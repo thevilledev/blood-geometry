@@ -223,6 +223,10 @@ Use linear or Hermite interpolation, fit a natural cubic spline or find a bracke
 
 [Sample tracks and find encounters](docs/tracks.md) between recorded timestamps, even on different time grids.
 
+## Propagate two-body states
+
+Use `propagate_two_body(state, elapsed, mu)` with a vector of time offsets to sample an orbit. [API and array layouts](docs/orbits.md)
+
 ## Working on the bindings
 
 Run `uv pip install pytest hypothesis`, then `make check test pytest`.
