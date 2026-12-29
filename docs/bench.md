@@ -1,24 +1,47 @@
 # Single-worker benchmarks
 
-On one million inputs, this library was **8.36× faster than SciPy** for
-fresh two-body propagation and **2.66× faster than NumPy** for orientation.
-It led NumPy in all 18 [shared](../bench/shared_numpy.json) and
-[broadcast](../bench/broadcast_numpy.json) spatial cases by **2.32–5.28×**.
+For 10,000 states over 5,400 seconds, this library's Python call was
+**18.9× faster than SciPy**. For 100,000 first hits on 998,000 triangles,
+it was **1.91× faster than the previous build** and **1.06× faster than
+Embree via trimesh**. Ray timings overlapped. Embree won both smaller meshes.
 
-Median milliseconds over nine calls on an Apple M1 Pro. Lower is faster.
-Inputs are identical float64 arrays. Each method allocates its output.
+Medians in milliseconds over nine warm calls on an Apple M1 Pro. Lower is
+faster. [Pure Blood](../bench/native.json) reuses output buffers. Python
+allocates results. Both use identical inputs and include ray scheduling.
+
+| Workload | Pure Blood | Python | Previous Python | Comparison |
+|---|---:|---:|---:|---:|
+| Fresh two-body, 10,000 states | **0.198** | 0.223 | 10.19 | SciPy 4.211 |
+| First hit, 960 triangles | 22.24 | 24.35 | 28.72 | **Embree 15.32** |
+| First hit, 99,224 triangles | 35.80 | 39.01 | 52.66 | **Embree 26.34** |
+| First hit, 998,000 triangles | **51.92** | 53.07 | 101.44 | Embree 56.12 |
+
+**Orbit accuracy.** The [default](orbits.md#dense-sampling) differed from
+[previous results](../bench/sparse_releases.json) by at most 5.83e-11 km
+and 5.76e-14 km/s. Independent solves (`dense=False`) matched bitwise and
+took 10.62 ms in Blood and 10.20 ms in [Python](../bench/sparse_frameworks.json).
+Reusing the grid took 0.211 ms by default versus 1.489 ms for SciPy.
+
+**Ray accuracy.** All [Python hit fields](../bench/first_hits.json) matched
+the previous build bitwise. Both indexes were prebuilt. Embree returned
+face IDs only. Hit masks agreed, with 0, 2 and 6 differing IDs respectively.
+This library also returns ray parameters, positions and barycentric weights.
+
+## Million-row Python results
+
+[Fresh propagation](../bench/orbit_current.json) took 5.63 ms versus
+44.46 ms for SciPy. A separate alternating check against the previous
+build showed a 6% slowdown on this dense grid (5.39 to 5.70 ms), with
+identical bits. Reuse took 5.50 ms versus 93.66 ms for SciPy.
 
 | Workload | This library | Comparison | Time |
 |---|---:|---|---:|
-| Two-body, fresh grid | **5.27** | SciPy DOP853 | 44.02 |
-| Two-body, reused grid | **5.22** | SciPy interpolant | 93.50 |
-| Inertial to fixed, fresh angles | **3.39** | NumPy | 23.65 |
-| Inertial to fixed, reused angles | **1.76** | NumPy, factors ready | 19.47 |
+| Inertial to fixed, fresh angles | **3.40** | NumPy | 23.75 |
+| Inertial to fixed, reused angles | **1.76** | NumPy, factors ready | 19.41 |
 | Orientation | **2.97** | NumPy, approximate sign | 7.91 |
 | Delaunay, uniform points | **373.65** | Triangle | 528.41 |
 | Delaunay, square grid | **487.92** | Triangle | 544.62 |
 | Build index, 998k triangles | **404.09** | Embree via trimesh | 476.29 |
-| First hit, 100k rays on that mesh | 105.69 | Embree via trimesh | **49.74** |
 | Web Mercator | **44.43** | pyproj | 71.98 |
 | WGS84 to ECEF | **26.72** | pyproj | 63.61 |
 | 3D nearest, 100k queries | **109.39** | SciPy | 143.80 |
@@ -26,17 +49,8 @@ Inputs are identical float64 arrays. Each method allocates its output.
 | 3D linear track | **67.35** | NumPy | 393.19 |
 | Indexed polygon join | **470.62** | Shapely, points ready | 838.84 |
 
-**Orbit accuracy and spacing.** The default uses [guarded Taylor sampling](orbits.md#dense-sampling)
-on this 5,400-second arc. Maximum differences from the previous release
-were 7.30e-11 km and 6.75e-14 km/s. For bitwise agreement use
-`dense=False` (1,000.66 ms fresh, 21.15 ms reused). With [10,000 times](../bench/orbit_sparse.json)
-over the same arc the independent solver runs instead. SciPy wins fresh
-(4.03 vs 10.07 ms), and this library wins on reuse (0.22 vs 1.44 ms).
-
-**Ray queries.** First hits fell from 152.47 to 105.69 ms. Embree returns
-face IDs only. This library also returns distances, positions and barycentric
-weights. Hit masks agreed and six face IDs differed. The previous release
-matched every field bitwise. Both indexes were prebuilt.
-
-[Reproduce](../bench/README.md) · [Framework timings](../bench/frameworks.json) ·
-[Spatial sizes and previous build](../bench/kernels.json) · [Orbit checks](../bench/orbit_grid_releases.json)
+The unchanged kernels use [earlier timings](../bench/frameworks.json)
+and [spatial comparisons](../bench/kernels.json). This library led NumPy
+in all 18 [shared](../bench/shared_numpy.json) and
+[broadcast](../bench/broadcast_numpy.json) cases by 2.32–5.28×.
+[Reproduce the benchmarks](../bench/README.md).

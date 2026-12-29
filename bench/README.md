@@ -1,8 +1,48 @@
 # Reproduce the benchmarks
 
-[Results](../docs/bench.md) use the default release target with Blood
-0.0.25. Build [this revision](https://github.com/thevilledev/blood-geometry/commit/765db31ac75f81050adf1c52513fb899d82f46c7)
-and the previous main in separate checkouts. From the repository root
+## Sparse propagation and first hits
+
+The [results](../docs/bench.md) use Blood 0.0.25 in release mode. From this
+checkout with the [development environment](../docs/development.md#set-up)
+active, build the previous main separately. The standalone benchmark uses
+a clean worktree of the same Incantation revision as the binding. Replace
+`../blood-incantation` with the path to your checkout if needed.
+
+```sh
+make deps lib
+git worktree add --detach ../geo-before 9ccabaf3d926f5d4ec82cb4801b85ed0ac216c3d
+make -C ../geo-before deps lib
+uv pip install numpy scipy shapely pyproj trimesh rtree embreex triangle
+export PYTHONPATH=python/src BLOOD_THREADS=1
+python bench/propagation.py --baseline ../geo-before --size 10000 --threads 1 --repeat 9 --json build/sparse_releases.json
+python bench/compare.py --orbit-only --size 10000 --repeat 9 --json build/sparse_frameworks.json
+python bench/compare.py --orbit-only --size 1000000 --repeat 9 --json build/orbit_current.json
+python bench/kernels.py --baseline ../geo-before --rays-only --repeat 9 --json build/first_hits.json
+git -C ../blood-incantation worktree add --detach ../inc-timing 70976870f2c2780a157f44c01917a9f1ff5a555c
+cp -R bench/native ../inc-timing/apps/timing
+(cd ../inc-timing && blood pkg fetch && blood build timing.main --release -o timing)
+python bench/native.py ../inc-timing/timing --json build/native.json
+```
+
+[The driver](native.py) writes little-endian arrays and expected values
+before launching a [standalone Blood process](native/main.blood). Only
+the Blood process measures its kernels. It prepares the orbit on every
+call, uses the same 2,048-row chunks as Python and builds each tree before
+timing. It checks every state and each ray's parameter, two independent
+weights and face ID bitwise against the Python binding after every call.
+Blood reuses output buffers. Python allocates all result fields per call.
+
+Both paths include scheduling. The [ray sorting literature](https://www.jstage.jst.go.jp/article/elex/9/9/9_849/_article)
+motivates grouping likely nearby first hits for cache locality. Approximate
+sphere intersections only choose the Morton ordering. Face selection still
+uses the original double-precision triangle tests. The competing call is
+`RayMeshIntersector.intersects_first` from trimesh with the Embree backend.
+These measurements include the adapter and exclude scene construction.
+
+## Previous full suite
+
+For the earlier million-row results, build [this revision](https://github.com/thevilledev/blood-geometry/commit/765db31ac75f81050adf1c52513fb899d82f46c7)
+and its previous main in separate checkouts. From the repository root
 with the [development environment](../docs/development.md#set-up) active, run
 
 ```sh
