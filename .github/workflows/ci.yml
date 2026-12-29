@@ -22,9 +22,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: Linux x86-64, os: ubuntu-24.04 }
-          - { name: Linux arm64, os: ubuntu-24.04-arm }
-          - { name: macOS arm64, os: macos-15 }
+          - { name: Linux x86-64, os: avrea-ubuntu-24.04-2-vcpu }
+          - { name: Linux arm64, os: avrea-ubuntu-24.04-arm-2-vcpu }
+          - { name: macOS arm64, os: avrea-macos-26-8-vcpu }
     steps:
       - uses: actions/checkout@v5
 
@@ -55,7 +55,7 @@ jobs:
 
   asan:
     name: Address sanitizer
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -71,7 +71,7 @@ jobs:
 
   oldest:
     name: Oldest supported Python and NumPy
-    runs-on: ubuntu-24.04
+    runs-on: avrea-ubuntu-24.04-2-vcpu
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
