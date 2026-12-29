@@ -1,0 +1,47 @@
+namespace geo_cabi
+
+test "triangle topology sizes, capacity checks and exact output" {
+    let v: Vec<f64> = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    let f: Vec<u32> = [0, 1, 2]
+    let i = info()
+    assert c_mesh_topology_size(v, f, mut i) == OK
+    assert i[0] == 3 && i[1] == 1 && i[2] == 3
+    let edges: Vec<u32> = Vec.filled(6, 99)
+    let offsets: Vec<u64> = Vec.filled(4, 99)
+    let incident: Vec<u32> = Vec.filled(3, 99)
+    let flags: Vec<u8> = Vec.filled(3, 99)
+    let vertex_flags: Vec<u8> = Vec.filled(3, 99)
+    let components: Vec<u32> = [99]
+    let starts: Vec<u64> = Vec.filled(2, 99)
+    let loops: Vec<u32> = Vec.filled(4, 99)
+    assert c_mesh_topology(v, f, mut edges, mut offsets, mut incident, mut flags, mut vertex_flags,
+        mut components, mut starts, mut loops[0..2], mut i) == ERR_OUTPUT
+    assert i[0] == 3 && i[1] == 1 && i[2] == 3
+    assert edges[0] == 99 && offsets[0] == 99 && incident[0] == 99 && flags[0] == 99
+    assert vertex_flags[0] == 99 && components[0] == 99 && starts[0] == 99 && loops[0] == 99
+    assert c_mesh_topology(v, f, mut edges, mut offsets, mut incident, mut flags, mut vertex_flags,
+        mut components, mut starts, mut loops, mut i) == OK
+    assert edges == [0, 1, 0, 2, 1, 2] && offsets == [0, 1, 2, 3]
+    assert incident == [0, 0, 0] && flags == [1, 1, 1]
+    assert vertex_flags == [0, 0, 0] && components == [0]
+    assert starts == [0, 3] && loops == [0, 1, 2, 99]
+}
+
+test "mesh checks reject invalid indices and coordinates before writing normals" {
+    let v: Vec<f64> = [0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    let f: Vec<u32> = [0, 1, 2]
+    let i = info()
+    let normals: Vec<f64> = Vec.filled(10, -1.0)
+    assert c_mesh_topology_size(v, f, mut i[0..1]) == ERR_SHAPE
+    assert c_mesh_topology_size(v, f[0..2], mut i) == ERR_SHAPE
+    assert c_mesh_topology_size(v, [0, 3, 2], mut i) == ERR_INDEX && i[0] == 1
+    assert c_mesh_topology_size(v, [0, 1, 0], mut i) == ERR_BAD_TOPOLOGY
+    assert c_vertex_normals(v, [0, 1, 0], mut normals, mut i) == ERR_BAD_TOPOLOGY
+    assert c_vertex_normals(v, f, mut normals[0..8], mut i) == ERR_OUTPUT && i[0] == 9
+    v[3] = std.f64.NAN
+    assert c_vertex_normals(v, f, mut normals, mut i) == ERR_NOT_FINITE && i[0] == 3
+    for x in normals { assert x == -1.0 }
+    v[3] = 1.0
+    assert c_vertex_normals(v, f, mut normals, mut i) == OK && i[0] == 9
+    assert normals == [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, -1.0]
+}
