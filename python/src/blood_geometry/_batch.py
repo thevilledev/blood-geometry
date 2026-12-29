@@ -6,7 +6,8 @@ import numpy as np
 from . import _native
 
 
-def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64):
+def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64,
+             broadcast=None, prefix=()):
     shapes, arrays = [], []
     for value, tail in fields:
         a = np.asarray(value)
@@ -15,14 +16,25 @@ def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64):
             raise ValueError(f"{symbol} expects real values with trailing shape {tail}")
         shapes.append(a.shape[:rank])
         arrays.append(a.reshape(a.shape[:rank] + (int(np.prod(tail)),)))
-    # A shared export varies only the second field. Preserve the packed
-    # fallback for general broadcasting and earlier ABI 1 libraries.
     if shared and not shapes[0] and not any(shapes[2:]) and hasattr(_native.lib, shared):
-        inputs = [np.require(a, dtype=np.float64, requirements=["C", "A"]) for a in arrays]
-        out = np.empty(shapes[1] + result, dtype=shared_dtype)
-        check_result(symbol, *_native.call(shared, *inputs, out))
-        return out
+        return _run(symbol, shared, arrays, shapes[1] + result, shared_dtype)
     batch = np.broadcast_shapes(*shapes)
+    if shared and hasattr(_native.lib, shared):
+        if 0 in batch:
+            return np.empty(batch + result, dtype=shared_dtype)
+        # Singleton axes and explicit broadcast views need no repeated storage.
+        compact = [_compact(a) for a in arrays]
+        if (all(a.size == a.shape[-1] for i, a in enumerate(compact) if i != 1)
+                and arrays[1].size // arrays[1].shape[-1] == np.prod(batch)):
+            compact[1] = arrays[1]
+            return _run(symbol, shared, compact, batch + result, shared_dtype)
+        if broadcast and hasattr(_native.lib, broadcast):
+            # Keep the logical extent if every input repeats on the same axis.
+            if np.broadcast_shapes(*(a.shape[:-1] for a in compact)) != batch:
+                compact = arrays
+            table = np.array([(1,) * (len(batch) + 1 - a.ndim) + a.shape[:-1]
+                              for a in compact], dtype=np.uint64)
+            return _run(symbol, broadcast, compact, batch + result, shared_dtype, prefix, (table,))
     if len(arrays) == 1:
         rows = np.require(arrays[0], dtype=np.float64, requirements=["C", "A"])
     else:
@@ -32,6 +44,19 @@ def evaluate(symbol, result, *fields, shared=None, shared_dtype=np.float64):
     out = np.empty(batch + result, dtype=np.float64)
     code, info = _native.call(symbol, rows, out)
     check_result(symbol, code, info)
+    return out
+
+
+def _compact(a):
+    if 0 not in a.strides[:-1]:
+        return a
+    return a[tuple(slice(1) if stride == 0 else slice(None) for stride in a.strides[:-1])]
+
+
+def _run(symbol, native, arrays, shape, dtype, prefix=(), suffix=()):
+    inputs = [np.require(a, dtype=np.float64, requirements=["C", "A"]) for a in arrays]
+    out = np.empty(shape, dtype=dtype)
+    check_result(symbol, *_native.call(native, *prefix, *inputs, *suffix, out))
     return out
 
 

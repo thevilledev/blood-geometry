@@ -37,7 +37,18 @@ def visibility(bg, n):
     yield "line_of_sight", bg.line_of_sight, (start, targets, axes)
 
 
-CASES = {"affine": affine, "ray-plane": ray_plane, "visibility": visibility}
+def singleton(bg, n):
+    rng = np.random.default_rng(42)
+    xyz = rng.normal(size=(n, 3))
+    matrix = rng.normal(size=(1, 3, 4))
+    observer = np.broadcast_to([3., 1., 2.], (n, 3))
+    yield "singleton_matrix", bg.transform_points3d, (matrix, xyz)
+    yield "singleton_plane", bg.ray_plane, (observer, xyz, np.zeros((1, 3)), np.ones(3))
+    yield "singleton_observer", bg.line_of_sight, (observer, xyz, np.ones((1, 3)))
+
+
+CASES = {"affine": affine, "ray-plane": ray_plane, "visibility": visibility,
+         "broadcast": singleton}
 
 
 def worker(case, size, repeat, folder):

@@ -17,6 +17,41 @@ original output bit for bit in this workload.
 [Benchmark code](../bench/compare.py) · [Raw samples and errors](../bench/compare.json) ·
 [Reproduce](#reproduce) · [Triangulation and mesh benchmarks](benchmarks.md)
 
+## Broadcasting and per-row inputs
+
+The baseline is [Geometry 2e1bc37](https://github.com/thevilledev/blood-geometry/commit/2e1bc370e8a20e1945a2ee6b2d45ad48510a25ba),
+which already optimized single matrices, planes and observers. Both builds
+use the same seeded float64 operands and worker count. Each table entry
+gives median milliseconds before and after the change, then the speedup.
+The packed baseline runs serially at either setting.
+
+| One million results | 1 worker, before → after | Speedup | 8 workers, before → after | Speedup |
+|---|---:|---:|---:|---:|
+| [Singleton matrix](../bench/broadcast.json) | 34.407 → 3.352 | 10.26× | 34.477 → 1.918 | 17.97× |
+| Repeated origin and plane | 38.925 → 1.997 | 19.49× | 38.749 → 0.900 | 43.04× |
+| Repeated observer and axes | 83.724 → 4.736 | 17.68× | 83.770 → 0.949 | 88.30× |
+
+The first three cases use a 3D matrix with a leading singleton axis,
+rays with a repeated origin and singleton plane point, and a repeated
+observer with singleton axes. The repeated fields are zero-stride NumPy
+views. Geometry can read each constant item once per chunk.
+
+The [runner](../bench/spatial_batches.py) uses the [same machine and
+software](#reproduce) as the shared-input study. It starts fresh processes
+for each build and worker count, warms once and times seven complete calls
+including input conversion and output allocation. Every call matched the
+first baseline in shape, dtype and every output byte. The comparisons
+run outside the timer. Results vary with shape, strides, CPU and cache.
+
+To reproduce, build the release libraries in two worktrees.
+
+```sh
+git worktree add --detach ../geometry-broadcast-base 2e1bc37
+make -C ../geometry-broadcast-base deps lib
+make deps lib
+python bench/spatial_batches.py broadcast --baseline ../geometry-broadcast-base --json build/broadcast.json
+```
+
 ## Shared spatial inputs
 
 A single matrix can now transform a million points without packing a
@@ -48,7 +83,7 @@ build and worker count runs in a fresh process with one warm-up and seven
 timed calls. Output allocation is included. After each call the runner
 checks shape, dtype and every output byte against the first baseline
 result outside the timer. All matched. These measurements cover shared
-operands. Per-row operands still use the general broadcast path.
+operands. See [broadcasting](#broadcasting-and-per-row-inputs) for varying inputs.
 The old kernels processed rows serially at either worker count.
 Performance depends on the CPU and data, especially the fraction of
 visibility queries close to tangency.
