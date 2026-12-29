@@ -137,7 +137,7 @@ priv fn transform_shared(matrix: [f64], src: [f64], vector: bool,
 pub fn c_transform_points_broadcast(dim: u32, matrices: [f64], src: [f64], shapes: [u64],
         mut out: [f64], mut info: [u64]) -> i32 {
     provide { std.tasks.PoolTasks } {
-        transform_rows(dim.to_u64(),matrices,src,shapes,false,mut out,mut info)
+        transform_rows(dim.to_u64(),matrices,src,shapes,false,false,mut out,mut info)
     }
 }
 
@@ -145,11 +145,28 @@ pub fn c_transform_points_broadcast(dim: u32, matrices: [f64], src: [f64], shape
 pub fn c_transform_vectors_broadcast(dim: u32, matrices: [f64], src: [f64], shapes: [u64],
         mut out: [f64], mut info: [u64]) -> i32 {
     provide { std.tasks.PoolTasks } {
-        transform_rows(dim.to_u64(),matrices,src,shapes,true,mut out,mut info)
+        transform_rows(dim.to_u64(),matrices,src,shapes,true,false,mut out,mut info)
     }
 }
 
-priv fn transform_rows(d: u64, matrices: [f64], src: [f64], shapes: [u64], vector: bool,
+/// These variants write into disposable storage. Discard it on any error.
+@export("geo_transform_points_scratch")
+pub fn c_transform_points_scratch(dim: u32, matrices: [f64], src: [f64], shapes: [u64],
+        mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        transform_rows(dim.to_u64(),matrices,src,shapes,false,true,mut out,mut info)
+    }
+}
+
+@export("geo_transform_vectors_scratch")
+pub fn c_transform_vectors_scratch(dim: u32, matrices: [f64], src: [f64], shapes: [u64],
+        mut out: [f64], mut info: [u64]) -> i32 {
+    provide { std.tasks.PoolTasks } {
+        transform_rows(dim.to_u64(),matrices,src,shapes,true,true,mut out,mut info)
+    }
+}
+
+priv fn transform_rows(d: u64, matrices: [f64], src: [f64], shapes: [u64], vector: bool, direct: bool,
         mut out: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
     if info.len() < INFO_LEN || (d != 2 && d != 3) { return ERR_SHAPE }
     let w = d*(d+1)
@@ -160,10 +177,22 @@ priv fn transform_rows(d: u64, matrices: [f64], src: [f64], shapes: [u64], vecto
     info[0] = p.count*d
     if out.len() < info[0] { return ERR_OUTPUT }
     if p.count == 0 { return OK }
-    let step = 4096*d
+    if direct {
+        return fill_rows(d,matrices,src,p,vector,mut out[0..p.count*d],mut info)
+    }
     let staged: Vec<f64> = Vec.filled(p.count*d,0.0)
+    let status = fill_rows(d,matrices,src,p,vector,mut staged,mut info)
+    if status != OK { return status }
+    for i: u64 in 0..staged.len() { out[i] = staged[i] }
+    OK
+}
+
+priv fn fill_rows(d: u64, matrices: [f64], src: [f64], p: incantation.broadcast.Plan,
+        vector: bool, mut dest: [f64], mut info: [u64]) -> i32 needs { std.tasks.Tasks } {
+    let w = d*(d+1)
+    let step = 4096*d
     let failed = std.sync.Atomic.new(false)
-    std.tasks.par_for_chunks_mut(mut staged[0..p.count*d],step) { index, mut chunk =>
+    std.tasks.par_for_chunks_mut(mut dest,step) { index, mut chunk =>
         let i: u64 = 0
         while i < chunk.len()/d {
             let row = index*4096+i
@@ -181,11 +210,10 @@ priv fn transform_rows(d: u64, matrices: [f64], src: [f64], shapes: [u64], vecto
     if std.sync.Atomic.into_inner(move failed) {
         let bad = std.num.min(bad_field(p,0,matrices,w,w+d,0),bad_field(p,1,src,d,w+d,w))
         if bad != std.u64.MAX { info[0] = bad; return ERR_NOT_FINITE }
-        for i: u64 in 0..staged.len() {
-            if !staged[i].is_finite() { info[0] = i/d; return ERR_RANGE }
+        for i: u64 in 0..dest.len() {
+            if !dest[i].is_finite() { info[0] = i/d; return ERR_RANGE }
         }
     }
-    for i: u64 in 0..staged.len() { out[i] = staged[i] }
     info[0] = p.count
     OK
 }

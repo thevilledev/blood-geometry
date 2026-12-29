@@ -19,12 +19,12 @@ def test_singleton_and_zero_stride_fields(monkeypatch):
     assert bg.ray_plane(origin, xyz, axes, axes).shape == (2, 4, 5)
     assert bg.line_of_sight(origin[:, :0], xyz[:1], axes).shape == (2, 0, 5)
 
-    # A library without either optional export must still work.
+    # A library without optional exports must still work.
     lib = _batch._native.lib
 
     class PackedOnly:
         def __getattr__(self, name):
-            if name.endswith(("_shared", "_broadcast")):
+            if name.endswith(("_shared", "_broadcast", "_scratch")):
                 raise AttributeError(name)
             return getattr(lib, name)
 
@@ -55,6 +55,34 @@ def test_matrix_rows_against_packed(d, kind):
         actual = getattr(bg, name)(m, x)
         assert actual.dtype == expected.dtype and actual.shape == expected.shape
         np.testing.assert_array_equal(actual.view(np.uint64), expected.view(np.uint64))
+
+
+@pytest.mark.parametrize("d", [2, 3])
+def test_vector_rows_and_older_broadcast_library(monkeypatch, d):
+    lib = _batch._native.lib
+
+    class WithoutScratch:
+        def __getattr__(self, name):
+            if name.endswith("_scratch"):
+                raise AttributeError(name)
+            return getattr(lib, name)
+
+    fn = getattr(bg, f"transform_vectors{d}d")
+    for library in (lib, WithoutScratch()):
+        monkeypatch.setattr(_batch._native, "lib", library)
+        m = np.full((8195, d, d+1), -1.)
+        m[0, 0, -1] = -0.
+        x = np.zeros((8195, d))
+        assert not fn(m, x).view(np.uint64).any()
+        x[4097, 0] = 1e308
+        m[4097, 0, 0] = 2.
+        m[-1, -1, -1] = -np.inf
+        index = 8194 * (d*(d+1)+d) + d*(d+1)-1
+        with pytest.raises(ValueError, match=f"flat index {index}$"):
+            fn(m, x)
+        m[-1, -1, -1] = -1.
+        with pytest.raises(ValueError, match="at row 4097$"):
+            fn(m, x)
 
 
 def test_matrix_grid_error_order():

@@ -60,3 +60,36 @@ test "broadcast matrices preserve logical errors and atomic output" {
     assert c_transform_points_broadcast(2,a,p,s,mut out,mut info[0..7]) == ERR_SHAPE
     assert c_transform_points_broadcast(2,a,[],[2,1,1,0],mut out,mut info) == OK && info[0] == 0
 }
+
+test "scratch and staged transforms agree on values, sizes and failures" {
+    let a: Vec<f64> = [2.0,0.0,1.0,0.0,1.0,3.0, 1.0,0.0,0.0,0.0,1.0,0.0]
+    let p: Vec<f64> = [1e308,2.0,3.0,1.0]
+    let s: Vec<u64> = [2,2]
+    let out: Vec<f64> = Vec.filled(5,9.0)
+    let tmp: Vec<f64> = Vec.filled(5,9.0)
+    let info: Vec<u64> = Vec.filled(8,0)
+    assert c_transform_points_scratch(2,a,p,s,mut tmp[0..3],mut info) == ERR_OUTPUT
+    assert info[0] == 4 && tmp[0] == 9.0
+    assert c_transform_vectors_scratch(2,a,p,[1,2],mut tmp,mut info) == ERR_SHAPE
+    a[11] = std.f64.INFINITY
+    assert c_transform_vectors_scratch(2,a,p,s,mut tmp,mut info) == ERR_NOT_FINITE
+    assert info[0] == 13
+    assert c_transform_vectors_broadcast(2,a,p,s,mut out,mut info) == ERR_NOT_FINITE
+    assert info[0] == 13
+    a[11] = -1.0
+    assert c_transform_points_scratch(2,a,p,s,mut tmp,mut info) == ERR_RANGE
+    assert info[0] == 0
+    assert c_transform_points_broadcast(2,a,p,s,mut out,mut info) == ERR_RANGE
+    assert info[0] == 0
+    for v in out { assert v == 9.0 }
+    p[0] = 4.0
+    assert c_transform_points_scratch(2,a,p,s,mut tmp,mut info) == OK
+    assert info[0] == 2 && tmp[4] == 9.0
+    assert c_transform_points_broadcast(2,a,p,s,mut out,mut info) == OK
+    for i: u64 in 0..5 { assert tmp[i].to_bits() == out[i].to_bits() }
+    assert c_transform_vectors_scratch(2,a,p,s,mut tmp,mut info) == OK
+    assert info[0] == 2 && tmp[4] == 9.0
+    assert c_transform_vectors_broadcast(2,a,p,s,mut out,mut info) == OK
+    for i: u64 in 0..5 { assert tmp[i].to_bits() == out[i].to_bits() }
+    assert c_transform_points_scratch(2,a,[],[2,1,1,0],mut tmp,mut info) == OK && info[0] == 0
+}

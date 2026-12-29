@@ -17,7 +17,8 @@ See [geographic conversions and line clipping](maps.md#c-interface) for map expo
    library can be loaded beside other Blood libraries without clashing.
 2. **Success is `1`.** A Blood trap makes an export return zero, so `0` always means "the
    library hit a bug" and can never be mistaken for success.
-3. **Expected failures are negative codes** (below). They are not bugs and leave nothing behind.
+3. **Expected failures are negative codes** (below). On failure, discard the output
+   of any `_scratch` export.
 4. **Everything is validated before anything is allocated.** A trap skips cleanup and leaks
    that call's heap memory, so bad input must be turned away first.
 5. **Input and output buffers must not overlap.** Blood checks this on entry and traps.
@@ -209,4 +210,7 @@ The eight-slot info buffer reports the item count on success, the required
 output length in elements for a short buffer, or the first failing row for
 a domain error. Nonfinite values take precedence over domain errors and
 use the flat index in the equivalent packed input. Errors leave the output
-untouched. The original packed exports remain available.
+untouched for the packed, shared and broadcast exports.
+
+The [transform scratch variants](transforms.md#per-row-and-crossed-transforms)
+accept disposable output storage. On failure it may be partially written.
