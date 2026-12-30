@@ -9,7 +9,7 @@ surface. The NumPy and C bindings use the geometry algorithms in
 You'll need [uv](https://docs.astral.sh/uv/getting-started/installation/), Make
 and Clang 16+ on Linux (x86-64 with AVX2 or arm64) or macOS 15+ (Apple silicon).
 The examples use Python 3.12. The bindings support Python 3.9+.
-The setup script installs the pinned Blood 0.0.25 toolchain.
+The setup script installs the pinned Blood 0.0.28 toolchain.
 
 ```sh
 git clone --branch main https://github.com/thevilledev/blood-geometry.git
