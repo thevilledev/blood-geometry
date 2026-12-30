@@ -17,7 +17,7 @@ What was built, what was run and checked, and what was not. Dated 2026-12-26, fo
 | The Linux x86-64 wheel in offline containers | Rocky Linux 9 (glibc 2.34), Ubuntu 22.04 (2.35), Debian 13 (2.41) | pass |
 | The same wheel on Debian 11 (glibc 2.31) | container | refused by pip, as its tag says it should be |
 | Memory growth over repeated calls, calls from many Python threads, trap messages, overlapping buffers | part of the Python tests, all three platforms | pass |
-| Benchmarks at 1k, 100k and 1M | one 4-core Linux x86-64 machine | [benchmarks.md](benchmarks.md) |
+| Benchmarks at 1k, 100k and 1M | one 4-core Linux x86-64 machine | [original benchmark report](https://github.com/thevilledev/blood-geometry/blob/4bc32bcfc6bc648127de7fe44e2cbedab409079e/docs/benchmarks.md) |
 
 The wheel tags that came out:
 
@@ -93,4 +93,4 @@ cannot install.
    was not tried, and the runtime's use of libc thread functions may prevent it.
 4. Delaunay on a square grid is about 1.2 times slower than Triangle, and one-thread ray
    casts are 3 to 4 times slower than Embree (which works in single precision). Both are
-   recorded in [benchmarks.md](benchmarks.md).
+   recorded in the [original benchmark report](https://github.com/thevilledev/blood-geometry/blob/4bc32bcfc6bc648127de7fe44e2cbedab409079e/docs/benchmarks.md).
